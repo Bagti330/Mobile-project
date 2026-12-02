@@ -1,36 +1,54 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Linking } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
+import { useNetworkStore } from '../store/useNetworkStore';
 
 interface StatusBannerProps {
   permissionError: string | null;
 }
 
 export const StatusBanner = ({ permissionError }: StatusBannerProps) => {
-  const [isOffline, setIsOffline] = useState<boolean>(false);
+  const isOnline = useNetworkStore((state) => state.isOnline);
+  const isSyncing = useNetworkStore((state) => state.isSyncing);
+  const pendingCount = useNetworkStore((state) => state.pendingQueue.length);
 
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state) => {
-      setIsOffline(state.isConnected === false);
-    });
-    return () => unsubscribe();
-  }, []);
+  const isOffline = !isOnline;
+  const showPendingOnlineBanner = isOnline && !isSyncing && pendingCount > 0;
 
-  if (!isOffline && !permissionError) return null;
+  if (!isOffline && !isSyncing && !showPendingOnlineBanner && !permissionError) {
+    return null;
+  }
 
   return (
     <View style={styles.container}>
       {isOffline && (
         <View style={[styles.banner, styles.offlineBanner]}>
           <Text style={styles.bannerText}>
-            📡 Mode Offline: Data laporan akan disimpan sementara di perangkat.
+            {pendingCount > 0
+              ? `Mode Offline: ${pendingCount} laporan tersimpan di perangkat dan menunggu sinkronisasi.`
+              : 'Mode Offline: Data laporan akan disimpan sementara di perangkat.'}
+          </Text>
+        </View>
+      )}
+
+      {isSyncing && (
+        <View style={[styles.banner, styles.syncBanner]}>
+          <Text style={styles.bannerText}>
+            Menyinkronkan {pendingCount} laporan tertunda ke server...
+          </Text>
+        </View>
+      )}
+
+      {showPendingOnlineBanner && (
+        <View style={[styles.banner, styles.syncBanner]}>
+          <Text style={styles.bannerText}>
+            {pendingCount} laporan menunggu sinkronisasi.
           </Text>
         </View>
       )}
 
       {permissionError && (
         <View style={[styles.banner, styles.permissionBanner]}>
-          <Text style={styles.bannerText}>⚠️ {permissionError}</Text>
+          <Text style={styles.bannerText}>{permissionError}</Text>
           <TouchableOpacity onPress={() => Linking.openSettings()} style={styles.settingsBtn}>
             <Text style={styles.settingsText}>Buka Pengaturan</Text>
           </TouchableOpacity>
@@ -57,6 +75,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#fef3c7',
     borderWidth: 1,
     borderColor: '#f59e0b',
+  },
+  syncBanner: {
+    backgroundColor: '#e0f2fe',
+    borderWidth: 1,
+    borderColor: '#0284c7',
   },
   permissionBanner: {
     backgroundColor: '#fee2e2',

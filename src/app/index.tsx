@@ -9,10 +9,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as SecureStore from 'expo-secure-store';
 
 import { useReportStore } from '../store/useReportStore';
+import { useAuthStore } from '../store/useAuthStore';
+import { useNetworkStore } from '../store/useNetworkStore';
 import { useLocationTracking } from '../hooks/useLocationTracking';
+import { useNetworkSync } from '../hooks/useNetworkSync';
 import { CustomMarker } from '../components/CustomMarker';
 import { ReportDetailCard } from '../components/ReportDetailCard';
 import { AddReportModal } from '../components/AddReportModal';
@@ -36,11 +38,17 @@ export default function HomeScreen() {
     addReport,
   } = useReportStore();
 
+  const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
+  const saveCredentials = useAuthStore((state) => state.saveCredentials);
+  const token = useAuthStore((state) => state.token);
+  const reporterName = useAuthStore((state) => state.reporterName);
+
+  const enqueueOfflineReport = useNetworkStore((state) => state.enqueueOfflineReport);
+  const { isOnline } = useNetworkSync();
+
   const {
     location,
     errorMsg,
-    requestLocation,
-    isLoading,
   } = useLocationTracking();
 
   const [isModalVisible, setIsModalVisible] = useState(false);
@@ -48,13 +56,14 @@ export default function HomeScreen() {
 
   useEffect(() => {
     setIsMounted(true);
-  }, []);
+    void hydrateAuth();
+  }, [hydrateAuth]);
 
   useEffect(() => {
-  if (!isWeb) {
-    checkSavedFiles();
-  }
-}, []);
+    if (!isWeb) {
+      void checkSavedFiles();
+    }
+  }, []);
 
   const currentLat = location
     ? location.coords.latitude
@@ -64,21 +73,6 @@ export default function HomeScreen() {
     ? location.coords.longitude
     : 112.63263;
 
-  const initialRegion = {
-    latitude: currentLat,
-    longitude: currentLon,
-    latitudeDelta: 0.05,
-    longitudeDelta: 0.05,
-  };
-
-  const handleRequestLocation = async () => {
-    const success = await requestLocation();
-
-    if (success) {
-      console.log('Lokasi berhasil diperoleh');
-    }
-  };
-
   const handleAddReport = async (
     title: string,
     category: ReportCategory,
@@ -87,12 +81,11 @@ export default function HomeScreen() {
     nik: string,
     photoUri?: string
   ) => {
-    if (!isWeb) {
-      await SecureStore.setItemAsync(
-        'user_reporter_nik',
-        nik
-      );
-    }
+    await saveCredentials({
+      nik,
+      token: token ?? 'local-session-token',
+      reporterName: reporterName ?? 'Pelapor Warga',
+    });
 
     const newReport: ReportItem = {
       id: Date.now().toString(),
@@ -110,6 +103,10 @@ export default function HomeScreen() {
     };
 
     addReport(newReport);
+
+    if (!isOnline) {
+      await enqueueOfflineReport(newReport);
+    }
   };
 
   if (isWeb) {
@@ -129,7 +126,7 @@ export default function HomeScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.headerContainer}>
           <Text style={styles.headerTitle}>
-            Civic Pulse 🚨 (Web Preview)
+            Civic Pulse (Web Preview)
           </Text>
 
           <Text style={styles.headerSubtitle}>
@@ -163,7 +160,7 @@ export default function HomeScreen() {
 
           <View style={styles.webListSection}>
             <Text style={styles.webListTitle}>
-              📋 Daftar Laporan Masuk ({reports.length})
+              Daftar Laporan Masuk ({reports.length})
             </Text>
 
             <ScrollView showsVerticalScrollIndicator={false}>
@@ -179,7 +176,7 @@ export default function HomeScreen() {
                     </Text>
 
                     <Text style={styles.webItemSub}>
-                      {item.category} • {item.timestamp}
+                      {item.category} - {item.timestamp}
                     </Text>
                   </View>
 
@@ -239,7 +236,7 @@ export default function HomeScreen() {
     >
       <View style={styles.headerContainer}>
         <Text style={styles.headerTitle}>
-          Civic Pulse 🚨
+          Civic Pulse
         </Text>
 
         <Text style={styles.headerSubtitle}>
@@ -249,29 +246,27 @@ export default function HomeScreen() {
         <StatusBanner permissionError={errorMsg} />
       </View>
 
-      
-<MapView
-  provider={PROVIDER_DEFAULT}
-  style={{ width, height }}
-  region={{
-    latitude: currentLat,
-    longitude: currentLon,
-    latitudeDelta: 0.01,
-    longitudeDelta: 0.01,
-  }}
-  showsUserLocation={true}
-  showsMyLocationButton={true}
-  onPress={() => setSelectedReport(null)}
->
-  {reports.map((report) => (
-    <CustomMarker
-      key={report.id}
-      report={report}
-      onSelect={(item) => setSelectedReport(item)}
-    />
-  ))}
-  </MapView>
-
+      <MapView
+        provider={PROVIDER_DEFAULT}
+        style={{ width, height }}
+        region={{
+          latitude: currentLat,
+          longitude: currentLon,
+          latitudeDelta: 0.01,
+          longitudeDelta: 0.01,
+        }}
+        showsUserLocation={true}
+        showsMyLocationButton={true}
+        onPress={() => setSelectedReport(null)}
+      >
+        {reports.map((report) => (
+          <CustomMarker
+            key={report.id}
+            report={report}
+            onSelect={(item) => setSelectedReport(item)}
+          />
+        ))}
+      </MapView>
 
       {!selectedReport && (
         <TouchableOpacity
