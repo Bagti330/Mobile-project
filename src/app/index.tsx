@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,6 +6,7 @@ import {
   Platform,
   TouchableOpacity,
   ScrollView,
+  TextInput,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +16,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useNetworkStore } from '../store/useNetworkStore';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { useNetworkSync } from '../hooks/useNetworkSync';
+import { useReportSearch } from '../hooks/useReportSearch';
 import { CustomMarker } from '../components/CustomMarker';
 import { ReportDetailCard } from '../components/ReportDetailCard';
 import { AddReportModal } from '../components/AddReportModal';
@@ -25,6 +27,10 @@ import {
   ReportItem,
 } from '../types/report';
 import { checkSavedFiles } from '../services/checkStorage';
+import {
+  subscribeToReportStream,
+  syncReportToServer,
+} from '../services/reportSync';
 
 const isWeb = Platform.OS === 'web';
 
@@ -44,7 +50,13 @@ export default function HomeScreen() {
   const reporterName = useAuthStore((state) => state.reporterName);
 
   const enqueueOfflineReport = useNetworkStore((state) => state.enqueueOfflineReport);
-  const { isOnline } = useNetworkSync();
+  const flushQueue = useNetworkStore((state) => state.flushQueue);
+  const syncReport = useCallback(
+    (item: Parameters<typeof syncReportToServer>[0]) =>
+      syncReportToServer(item, useAuthStore.getState().token),
+    []
+  );
+  useNetworkSync(syncReport);
 
   const {
     location,
@@ -53,6 +65,8 @@ export default function HomeScreen() {
 
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const filteredReports = useReportSearch(reports, searchQuery);
 
   useEffect(() => {
     setIsMounted(true);
@@ -64,6 +78,15 @@ export default function HomeScreen() {
       void checkSavedFiles();
     }
   }, []);
+
+  useEffect(
+    () =>
+      subscribeToReportStream(
+        (report) => addReport(report),
+        (error) => console.error('Stream laporan real-time:', error)
+      ),
+    [addReport]
+  );
 
   const currentLat = location
     ? location.coords.latitude
@@ -103,10 +126,8 @@ export default function HomeScreen() {
     };
 
     addReport(newReport);
-
-    if (!isOnline) {
-      await enqueueOfflineReport(newReport);
-    }
+    await enqueueOfflineReport(newReport);
+    await flushQueue(syncReport);
   };
 
   if (isWeb) {
@@ -132,6 +153,15 @@ export default function HomeScreen() {
           <Text style={styles.headerSubtitle}>
             Pantau & Laporkan Infrastruktur Kota
           </Text>
+
+          <TextInput
+            accessibilityLabel="Cari laporan warga"
+            placeholder="Cari laporan, kategori, atau deskripsi"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            style={styles.searchInput}
+            returnKeyType="search"
+          />
 
           <StatusBanner permissionError={errorMsg} />
         </View>
@@ -160,11 +190,11 @@ export default function HomeScreen() {
 
           <View style={styles.webListSection}>
             <Text style={styles.webListTitle}>
-              Daftar Laporan Masuk ({reports.length})
+              Daftar Laporan Masuk ({filteredReports.length})
             </Text>
 
             <ScrollView showsVerticalScrollIndicator={false}>
-              {reports.map((item) => (
+              {filteredReports.map((item) => (
                 <TouchableOpacity
                   key={item.id}
                   onPress={() => setSelectedReport(item)}
@@ -196,6 +226,11 @@ export default function HomeScreen() {
                   </View>
                 </TouchableOpacity>
               ))}
+              {filteredReports.length === 0 && (
+                <Text style={styles.emptySearchText}>
+                  Tidak ada laporan yang cocok.
+                </Text>
+              )}
             </ScrollView>
           </View>
         </View>
@@ -243,6 +278,15 @@ export default function HomeScreen() {
           Pantau & Laporkan Infrastruktur Kota
         </Text>
 
+        <TextInput
+          accessibilityLabel="Cari laporan warga"
+          placeholder="Cari laporan, kategori, atau deskripsi"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          style={styles.searchInput}
+          returnKeyType="search"
+        />
+
         <StatusBanner permissionError={errorMsg} />
       </View>
 
@@ -259,7 +303,7 @@ export default function HomeScreen() {
         showsMyLocationButton={true}
         onPress={() => setSelectedReport(null)}
       >
-        {reports.map((report) => (
+        {filteredReports.map((report) => (
           <CustomMarker
             key={report.id}
             report={report}
@@ -327,6 +371,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
+  searchInput: {
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#ffffff',
+    fontSize: 13,
+    color: '#0f172a',
+  },
+
   webContentWrapper: {
     flex: 1,
     marginTop: 95,
@@ -345,6 +401,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 10,
     color: '#0f172a',
+  },
+
+  emptySearchText: {
+    paddingVertical: 16,
+    color: '#64748b',
+    textAlign: 'center',
   },
 
   webListItem: {

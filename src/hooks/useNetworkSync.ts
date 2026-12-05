@@ -10,7 +10,7 @@ const resolveNetInfoOnline = (state: NetInfoState): boolean => {
   return state.isConnected !== false && state.isInternetReachable !== false;
 };
 
-export const useNetworkSync = (syncHandler?: OfflineReportSyncHandler) => {
+export const useNetworkSync = (syncHandler: OfflineReportSyncHandler) => {
   const isOnline = useNetworkStore((state) => state.isOnline);
   const isSyncing = useNetworkStore((state) => state.isSyncing);
   const pendingQueue = useNetworkStore((state) => state.pendingQueue);
@@ -20,8 +20,7 @@ export const useNetworkSync = (syncHandler?: OfflineReportSyncHandler) => {
   const hydrateQueue = useNetworkStore((state) => state.hydrateQueue);
   const flushQueue = useNetworkStore((state) => state.flushQueue);
 
-  const wasOfflineRef = useRef<boolean>(false);
-  const syncHandlerRef = useRef<OfflineReportSyncHandler | undefined>(syncHandler);
+  const syncHandlerRef = useRef<OfflineReportSyncHandler>(syncHandler);
 
   useEffect(() => {
     syncHandlerRef.current = syncHandler;
@@ -29,23 +28,41 @@ export const useNetworkSync = (syncHandler?: OfflineReportSyncHandler) => {
 
   useEffect(() => {
     let isMounted = true;
+    let isQueueHydrated = false;
+    let isConnectivityInitialized = false;
 
     const handleConnectivityChange = (nextOnline: boolean) => {
       if (!isMounted) {
         return;
       }
 
+      isConnectivityInitialized = true;
       setOnlineStatus(nextOnline);
 
       const hasPendingItems = useNetworkStore.getState().pendingQueue.length > 0;
-      if (wasOfflineRef.current && nextOnline && hasPendingItems) {
+      if (isQueueHydrated && nextOnline && hasPendingItems) {
         void flushQueue(syncHandlerRef.current);
       }
-
-      wasOfflineRef.current = !nextOnline;
     };
 
-    void hydrateQueue();
+    void hydrateQueue()
+      .then(() => {
+        if (!isMounted) {
+          return;
+        }
+        isQueueHydrated = true;
+        const state = useNetworkStore.getState();
+        if (
+          isConnectivityInitialized &&
+          state.isOnline &&
+          state.pendingQueue.length > 0
+        ) {
+          void flushQueue(syncHandlerRef.current);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Gagal memuat antrean laporan offline:', error);
+      });
 
     if (Platform.OS === 'web') {
       const initialOnline =
@@ -53,8 +70,7 @@ export const useNetworkSync = (syncHandler?: OfflineReportSyncHandler) => {
           ? navigator.onLine
           : true;
 
-      wasOfflineRef.current = !initialOnline;
-      setOnlineStatus(initialOnline);
+      handleConnectivityChange(initialOnline);
 
       const handleOnline = () => handleConnectivityChange(true);
       const handleOffline = () => handleConnectivityChange(false);
@@ -73,14 +89,13 @@ export const useNetworkSync = (syncHandler?: OfflineReportSyncHandler) => {
       };
     }
 
-    void NetInfo.fetch().then((initialState) => {
-      if (!isMounted) {
-        return;
-      }
-      const initialOnline = resolveNetInfoOnline(initialState);
-      wasOfflineRef.current = !initialOnline;
-      setOnlineStatus(initialOnline);
-    });
+    void NetInfo.fetch()
+      .then((initialState) => {
+        handleConnectivityChange(resolveNetInfoOnline(initialState));
+      })
+      .catch((error: unknown) => {
+        console.error('Gagal memeriksa koneksi internet:', error);
+      });
 
     const unsubscribe = NetInfo.addEventListener((state) => {
       handleConnectivityChange(resolveNetInfoOnline(state));

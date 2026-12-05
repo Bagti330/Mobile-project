@@ -1,8 +1,8 @@
 import React, { useRef, useEffect } from 'react';
 import { StyleSheet, View, Text } from 'react-native';
 import MapView, { Marker, Circle, Callout, Region, MapPressEvent } from 'react-native-maps';
-import { Coordinate, MarkerData, useMapStore } from '@/store/useMapStore';
-import { calculateDistance } from '@/utils/haversine';
+import { useMapStore, type Coordinate, type MarkerData } from '@/store/useMapStore';
+import { calculateDistanceInKm } from '@/utils/haversine';
 
 export interface InteractiveMapProps {
   onMarkerPress?: (marker: MarkerData) => void;
@@ -23,22 +23,28 @@ export function InteractiveMap({
   const mapRef = useRef<MapView | null>(null);
 
   const currentLocation = useMapStore((state) => state.currentLocation);
+  const currentLatitude = currentLocation?.latitude;
+  const currentLongitude = currentLocation?.longitude;
   const markers = useMapStore((state) => state.markers);
   const addMarker = useMapStore((state) => state.addMarker);
 
   useEffect(() => {
-    if (currentLocation && mapRef.current) {
+    if (
+      currentLatitude !== undefined &&
+      currentLongitude !== undefined &&
+      mapRef.current
+    ) {
       mapRef.current.animateToRegion(
         {
-          latitude: currentLocation.latitude,
-          longitude: currentLocation.longitude,
+          latitude: currentLatitude,
+          longitude: currentLongitude,
           latitudeDelta: 0.015,
           longitudeDelta: 0.015,
         },
         800
       );
     }
-  }, [currentLocation?.latitude, currentLocation?.longitude]);
+  }, [currentLatitude, currentLongitude]);
 
   const handleMapPress = (e: MapPressEvent) => {
     if (!enableAddMarkerOnPress) return;
@@ -80,8 +86,8 @@ export function InteractiveMap({
         )}
 
         {markers.map((marker, index) => {
-          const distance = currentLocation
-            ? calculateDistance(currentLocation, marker.coordinate)
+          const distanceKm = currentLocation
+            ? calculateDistanceInKm(currentLocation, marker.coordinate)
             : null;
 
           return (
@@ -97,9 +103,9 @@ export function InteractiveMap({
                     {marker.coordinate.latitude.toFixed(5)},{' '}
                     {marker.coordinate.longitude.toFixed(5)}
                   </Text>
-                  {distance !== null && (
+                  {distanceKm !== null && (
                     <Text style={styles.calloutDistance}>
-                      Jarak: {distance < 1000 ? `${Math.round(distance)} m` : `${(distance / 1000).toFixed(2)} km`}
+                      Jarak: {distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(2)} km`}
                     </Text>
                   )}
                   <Text style={styles.calloutTime}>

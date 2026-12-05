@@ -18,7 +18,7 @@ export interface NetworkState {
   hydrateQueue: () => Promise<void>;
   enqueueOfflineReport: (payload: ReportItem) => Promise<void>;
   removeQueuedReport: (id: string) => Promise<void>;
-  flushQueue: (syncHandler?: OfflineReportSyncHandler) => Promise<void>;
+  flushQueue: (syncHandler: OfflineReportSyncHandler) => Promise<void>;
 }
 
 const getErrorMessage = (error: unknown): string => {
@@ -63,7 +63,7 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
     set({ pendingQueue: updatedQueue });
   },
 
-  flushQueue: async (syncHandler?: OfflineReportSyncHandler) => {
+  flushQueue: async (syncHandler: OfflineReportSyncHandler) => {
     const { isSyncing, isOnline, pendingQueue, lastSyncedAt } = get();
 
     if (isSyncing || !isOnline || pendingQueue.length === 0) {
@@ -78,9 +78,7 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
 
     for (const item of pendingQueue) {
       try {
-        if (syncHandler) {
-          await syncHandler(item);
-        }
+        await syncHandler(item);
         syncedCount += 1;
       } catch (error) {
         syncError = getErrorMessage(error);

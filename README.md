@@ -10,11 +10,28 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Start the app
+2. Configure report synchronization
+
+   Copy `.env.example` to `.env` and set the URLs for your backend:
+
+   ```env
+   EXPO_PUBLIC_API_URL=https://your-api.example.com
+   EXPO_PUBLIC_REPORTS_WS_URL=wss://your-api.example.com/reports/stream
+   ```
+
+   The app sends queued reports as `POST {EXPO_PUBLIC_API_URL}/reports` with a
+   JSON report body (without the reporter's NIK) and an optional bearer token.
+   The WebSocket server should broadcast new reports as
+   `{"type":"report.created","report":{...}}`, where `report` follows the
+   `ReportItem` shape. The app reconnects the stream after a dropped connection.
+
+3. Start the app
 
    ```bash
    npx expo start
    ```
+
+   Changes to `.env` require restarting the Expo development server.
 
 In the output, you'll find options to open the app in a
 

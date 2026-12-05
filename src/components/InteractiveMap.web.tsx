@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
-import { Coordinate, MarkerData, useMapStore } from '@/store/useMapStore';
-import { calculateDistance } from '@/utils/haversine';
+import { useMapStore, type Coordinate, type MarkerData } from '@/store/useMapStore';
+import { calculateDistanceInKm } from '@/utils/haversine';
 
 export interface InteractiveMapProps {
   onMarkerPress?: (marker: MarkerData) => void;
@@ -77,13 +77,13 @@ export function InteractiveMap({
 
         {markers.length === 0 ? (
           <Text style={styles.emptyText}>
-            Belum ada marker laporan. Klik "+ Tambah Titik" untuk simulasi penambahan laporan.
+            Belum ada marker laporan. Pilih Tambah Titik untuk simulasi penambahan laporan.
           </Text>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.markerList}>
             {markers.map((marker, index) => {
-              const distance = currentLocation
-                ? calculateDistance(currentLocation, marker.coordinate)
+              const distanceKm = currentLocation
+                ? calculateDistanceInKm(currentLocation, marker.coordinate)
                 : null;
 
               return (
@@ -95,9 +95,9 @@ export function InteractiveMap({
                   <Text style={styles.markerCardCoord}>
                     {marker.coordinate.latitude.toFixed(4)}, {marker.coordinate.longitude.toFixed(4)}
                   </Text>
-                  {distance !== null && (
+                  {distanceKm !== null && (
                     <Text style={styles.markerCardDistance}>
-                      📍 {distance < 1000 ? `${Math.round(distance)} m` : `${(distance / 1000).toFixed(2)} km`}
+                      📍 {distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(2)} km`}
                     </Text>
                   )}
                 </TouchableOpacity>

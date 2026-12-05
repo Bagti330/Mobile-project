@@ -10,11 +10,18 @@ export const StatusBanner = ({ permissionError }: StatusBannerProps) => {
   const isOnline = useNetworkStore((state) => state.isOnline);
   const isSyncing = useNetworkStore((state) => state.isSyncing);
   const pendingCount = useNetworkStore((state) => state.pendingQueue.length);
+  const lastSyncError = useNetworkStore((state) => state.lastSyncError);
 
   const isOffline = !isOnline;
   const showPendingOnlineBanner = isOnline && !isSyncing && pendingCount > 0;
 
-  if (!isOffline && !isSyncing && !showPendingOnlineBanner && !permissionError) {
+  if (
+    !isOffline &&
+    !isSyncing &&
+    !showPendingOnlineBanner &&
+    !permissionError &&
+    !lastSyncError
+  ) {
     return null;
   }
 
@@ -43,6 +50,12 @@ export const StatusBanner = ({ permissionError }: StatusBannerProps) => {
           <Text style={styles.bannerText}>
             {pendingCount} laporan menunggu sinkronisasi.
           </Text>
+        </View>
+      )}
+
+      {lastSyncError && (
+        <View style={[styles.banner, styles.permissionBanner]}>
+          <Text style={styles.bannerText}>{lastSyncError}</Text>
         </View>
       )}
 

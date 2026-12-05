@@ -12,6 +12,12 @@ interface ReportState {
 export const useReportStore = create<ReportState>((set) => ({
   reports: DUMMY_REPORTS,
   selectedReport: null,
-  addReport: (newReport) => set((state) => ({ reports: [newReport, ...state.reports] })),
+  addReport: (newReport) =>
+    set((state) => ({
+      reports: [
+        newReport,
+        ...state.reports.filter((report) => report.id !== newReport.id),
+      ],
+    })),
   setSelectedReport: (report) => set({ selectedReport: report }),
 }));

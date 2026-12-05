@@ -96,7 +96,7 @@ export const WebMapView = ({
                       {report.severity}
                     </Text>
                   </View>
-                  <Text style={styles.distanceText}>{distanceKm} km</Text>
+                  <Text style={styles.distanceText}>{distanceKm.toFixed(2)} km</Text>
                 </View>
 
                 <Text style={styles.reportTitle} numberOfLines={1}>
