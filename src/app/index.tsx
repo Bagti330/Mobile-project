@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,8 +6,9 @@ import {
   Platform,
   TouchableOpacity,
   ScrollView,
-  TextInput,
   useWindowDimensions,
+  LayoutAnimation,
+  UIManager,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -21,6 +22,7 @@ import { CustomMarker } from '../components/CustomMarker';
 import { ReportDetailCard } from '../components/ReportDetailCard';
 import { AddReportModal } from '../components/AddReportModal';
 import { StatusBanner } from '../components/StatusBanner';
+import { SearchFilterBar } from '../components/SearchFilterBar';
 import {
   ReportCategory,
   SeverityLevel,
@@ -31,6 +33,11 @@ import {
   subscribeToReportStream,
   syncReportToServer,
 } from '../services/reportSync';
+
+// Aktifkan animasi buka-tutup halus di Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const isWeb = Platform.OS === 'web';
 
@@ -51,6 +58,7 @@ export default function HomeScreen() {
 
   const enqueueOfflineReport = useNetworkStore((state) => state.enqueueOfflineReport);
   const flushQueue = useNetworkStore((state) => state.flushQueue);
+
   const syncReport = useCallback(
     (item: Parameters<typeof syncReportToServer>[0]) =>
       syncReportToServer(item, useAuthStore.getState().token),
@@ -58,15 +66,47 @@ export default function HomeScreen() {
   );
   useNetworkSync(syncReport);
 
-  const {
-    location,
-    errorMsg,
-  } = useLocationTracking();
+  const { location, errorMsg } = useLocationTracking();
 
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const filteredReports = useReportSearch(reports, searchQuery);
+  const [selectedCategory, setSelectedCategory] = useState<ReportCategory | 'Semua'>('Semua');
+
+  // State Buka-Tutup (Collapsible) untuk Header Filter & Daftar Laporan
+  const [isHeaderExpanded, setIsHeaderExpanded] = useState(true);
+  const [isListExpanded, setIsListExpanded] = useState(true);
+
+  const toggleHeader = useCallback(() => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setIsHeaderExpanded((prev) => !prev);
+  }, []);
+
+  const toggleList = useCallback(() => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setIsListExpanded((prev) => !prev);
+  }, []);
+
+  // 1. Pipeline Pencarian RxJS dari Adam
+  const searchedReports = useReportSearch(reports, searchQuery);
+
+  // 2. Filter Kategori (Memoized)
+  const filteredReports = useMemo(() => {
+    if (selectedCategory === 'Semua') return searchedReports;
+    return searchedReports.filter((item) => item.category === selectedCategory);
+  }, [searchedReports, selectedCategory]);
+
+  // 3. Handler Stabil untuk Optimasi Render 60 FPS
+  const handleSelectReport = useCallback(
+    (item: ReportItem) => {
+      setSelectedReport(item);
+    },
+    [setSelectedReport]
+  );
+
+  const handleCloseDetail = useCallback(() => {
+    setSelectedReport(null);
+  }, [setSelectedReport]);
 
   useEffect(() => {
     setIsMounted(true);
@@ -88,54 +128,68 @@ export default function HomeScreen() {
     [addReport]
   );
 
-  const currentLat = location
-    ? location.coords.latitude
-    : -7.96662;
+  const currentLat = location ? location.coords.latitude : -7.96662;
+  const currentLon = location ? location.coords.longitude : 112.63263;
 
-  const currentLon = location
-    ? location.coords.longitude
-    : 112.63263;
+  const handleAddReport = useCallback(
+    async (
+      title: string,
+      category: ReportCategory,
+      severity: SeverityLevel,
+      description: string,
+      nik: string,
+      photoUri?: string
+    ) => {
+      await saveCredentials({
+        nik,
+        token: token ?? 'local-session-token',
+        reporterName: reporterName ?? 'Pelapor Warga',
+      });
 
-  const handleAddReport = async (
-    title: string,
-    category: ReportCategory,
-    severity: SeverityLevel,
-    description: string,
-    nik: string,
-    photoUri?: string
-  ) => {
-    await saveCredentials({
-      nik,
-      token: token ?? 'local-session-token',
-      reporterName: reporterName ?? 'Pelapor Warga',
-    });
+      const newReport: ReportItem = {
+        id: Date.now().toString(),
+        title,
+        category,
+        severity,
+        description,
+        timestamp: 'Baru saja',
+        reporterNik: nik,
+        photoUri,
+        coordinate: {
+          latitude: currentLat,
+          longitude: currentLon,
+        },
+      };
 
-    const newReport: ReportItem = {
-      id: Date.now().toString(),
-      title,
-      category,
-      severity,
-      description,
-      timestamp: 'Baru saja',
-      reporterNik: nik,
-      photoUri,
-      coordinate: {
-        latitude: currentLat,
-        longitude: currentLon,
-      },
-    };
+      addReport(newReport);
+      await enqueueOfflineReport(newReport);
+      await flushQueue(syncReport);
+    },
+    [
+      saveCredentials,
+      token,
+      reporterName,
+      currentLat,
+      currentLon,
+      addReport,
+      enqueueOfflineReport,
+      flushQueue,
+      syncReport,
+    ]
+  );
 
-    addReport(newReport);
-    await enqueueOfflineReport(newReport);
-    await flushQueue(syncReport);
-  };
-
+  // =========================================================================
+  // 1. TAMPILAN BROWSER WEB (localhost:8081)
+  // =========================================================================
   if (isWeb) {
     if (!isMounted) {
       return <SafeAreaView style={styles.container} />;
     }
 
-    const mapHeight = Math.max(height * 0.55, 320);
+    // Tinggi peta otomatis melebar jika daftar laporan ditutup
+    const mapHeight = isListExpanded
+      ? Math.max(height * 0.52, 280)
+      : Math.max(height - 130, 420);
 
     const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${
       currentLon - 0.02
@@ -145,28 +199,48 @@ export default function HomeScreen() {
 
     return (
       <SafeAreaView style={styles.container}>
+        {/* Header Overlay dengan Tombol Buka/Tutup */}
         <View style={styles.headerContainer}>
-          <Text style={styles.headerTitle}>
-            Civic Pulse (Web Preview)
-          </Text>
+          <View style={styles.headerTopRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle}>Civic Pulse (Web Preview)</Text>
+              {isHeaderExpanded && (
+                <Text style={styles.headerSubtitle}>
+                  Pantau & Laporkan Infrastruktur Kota
+                </Text>
+              )}
+            </View>
 
-          <Text style={styles.headerSubtitle}>
-            Pantau & Laporkan Infrastruktur Kota
-          </Text>
+            <TouchableOpacity
+              onPress={toggleHeader}
+              style={styles.toggleBtn}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.toggleBtnText}>
+                {isHeaderExpanded ? '▲ Tutup Filter' : '▼ Cari & Filter'}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-          <TextInput
-            accessibilityLabel="Cari laporan warga"
-            placeholder="Cari laporan, kategori, atau deskripsi"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            style={styles.searchInput}
-            returnKeyType="search"
-          />
+          {isHeaderExpanded && (
+            <SearchFilterBar
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+            />
+          )}
 
           <StatusBanner permissionError={errorMsg} />
         </View>
 
-        <View style={styles.webContentWrapper}>
+        {/* Peta & Panel Daftar Laporan yang Bisa Buka/Tutup */}
+        <View
+          style={[
+            styles.webContentWrapper,
+            { marginTop: isHeaderExpanded ? 155 : 75 },
+          ]}
+        >
           <View
             style={{
               width: '100%',
@@ -188,50 +262,61 @@ export default function HomeScreen() {
             />
           </View>
 
-          <View style={styles.webListSection}>
-            <Text style={styles.webListTitle}>
-              Daftar Laporan Masuk ({filteredReports.length})
-            </Text>
+          <View
+            style={[
+              styles.webListSection,
+              !isListExpanded && styles.webListCollapsed,
+            ]}
+          >
+            <TouchableOpacity
+              onPress={toggleList}
+              style={styles.listHeaderToggle}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.webListTitle}>
+                Daftar Laporan Masuk ({filteredReports.length})
+              </Text>
+              <Text style={styles.listToggleHint}>
+                {isListExpanded ? '▼ Perkecil' : '▲ Tampilkan Daftar'}
+              </Text>
+            </TouchableOpacity>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {filteredReports.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  onPress={() => setSelectedReport(item)}
-                  style={styles.webListItem}
-                >
-                  <View>
-                    <Text style={styles.webItemTitle}>
-                      {item.title}
-                    </Text>
-
-                    <Text style={styles.webItemSub}>
-                      {item.category} - {item.timestamp}
-                    </Text>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.severityBadge,
-                      item.severity === 'Tinggi'
-                        ? styles.bgRed
-                        : item.severity === 'Sedang'
-                        ? styles.bgOrange
-                        : styles.bgGreen,
-                    ]}
+            {isListExpanded && (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {filteredReports.map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    onPress={() => handleSelectReport(item)}
+                    style={styles.webListItem}
                   >
-                    <Text style={styles.severityText}>
-                      {item.severity}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-              {filteredReports.length === 0 && (
-                <Text style={styles.emptySearchText}>
-                  Tidak ada laporan yang cocok.
-                </Text>
-              )}
-            </ScrollView>
+                    <View>
+                      <Text style={styles.webItemTitle}>{item.title}</Text>
+                      <Text style={styles.webItemSub}>
+                        {item.category} • {item.timestamp}
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.severityBadge,
+                        item.severity === 'Tinggi'
+                          ? styles.bgRed
+                          : item.severity === 'Sedang'
+                          ? styles.bgOrange
+                          : styles.bgGreen,
+                      ]}
+                    >
+                      <Text style={styles.severityText}>{item.severity}</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+                {filteredReports.length === 0 && (
+                  <Text style={styles.emptySearchText}>
+                    Tidak ada laporan yang cocok.
+                  </Text>
+                )}
+              </ScrollView>
+            )}
           </View>
         </View>
 
@@ -248,7 +333,7 @@ export default function HomeScreen() {
 
         <ReportDetailCard
           report={selectedReport}
-          onClose={() => setSelectedReport(null)}
+          onClose={handleCloseDetail}
         />
 
         <AddReportModal
@@ -260,32 +345,45 @@ export default function HomeScreen() {
     );
   }
 
+  // =========================================================================
+  // 2. TAMPILAN PERANGKAT SELULER (Android / iOS via Expo Go)
+  // =========================================================================
   const MapView = require('react-native-maps').default;
-  const PROVIDER_DEFAULT =
-    require('react-native-maps').PROVIDER_DEFAULT;
+  const PROVIDER_DEFAULT = require('react-native-maps').PROVIDER_DEFAULT;
 
   return (
-    <SafeAreaView
-      style={styles.container}
-      edges={['top']}
-    >
+    <SafeAreaView style={styles.container} edges={['top']}>
+      {/* Header Overlay dengan Tombol Buka/Tutup agar Peta Lebih Luas di HP */}
       <View style={styles.headerContainer}>
-        <Text style={styles.headerTitle}>
-          Civic Pulse
-        </Text>
+        <View style={styles.headerTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerTitle}>Civic Pulse</Text>
+            {isHeaderExpanded && (
+              <Text style={styles.headerSubtitle}>
+                Pantau & Laporkan Infrastruktur Kota
+              </Text>
+            )}
+          </View>
 
-        <Text style={styles.headerSubtitle}>
-          Pantau & Laporkan Infrastruktur Kota
-        </Text>
+          <TouchableOpacity
+            onPress={toggleHeader}
+            style={styles.toggleBtn}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.toggleBtnText}>
+              {isHeaderExpanded ? '▲ Tutup' : '▼ Cari'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-        <TextInput
-          accessibilityLabel="Cari laporan warga"
-          placeholder="Cari laporan, kategori, atau deskripsi"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          style={styles.searchInput}
-          returnKeyType="search"
-        />
+        {isHeaderExpanded && (
+          <SearchFilterBar
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+          />
+        )}
 
         <StatusBanner permissionError={errorMsg} />
       </View>
@@ -301,13 +399,13 @@ export default function HomeScreen() {
         }}
         showsUserLocation={true}
         showsMyLocationButton={true}
-        onPress={() => setSelectedReport(null)}
+        onPress={handleCloseDetail}
       >
         {filteredReports.map((report) => (
           <CustomMarker
             key={report.id}
             report={report}
-            onSelect={(item) => setSelectedReport(item)}
+            onSelect={handleSelectReport}
           />
         ))}
       </MapView>
@@ -325,7 +423,7 @@ export default function HomeScreen() {
 
       <ReportDetailCard
         report={selectedReport}
-        onClose={() => setSelectedReport(null)}
+        onClose={handleCloseDetail}
       />
 
       <AddReportModal
@@ -342,7 +440,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8fafc',
   },
-
   headerContainer: {
     position: 'absolute',
     top: Platform.OS === 'web' ? 16 : 50,
@@ -358,36 +455,37 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
   },
-
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   headerTitle: {
     fontSize: 18,
     fontWeight: 'bold',
     color: '#0f172a',
   },
-
   headerSubtitle: {
     fontSize: 12,
     color: '#64748b',
     marginTop: 2,
   },
-
-  searchInput: {
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+  toggleBtn: {
+    backgroundColor: '#e0f2fe',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#ffffff',
-    fontSize: 13,
-    color: '#0f172a',
+    borderColor: '#bae6fd',
   },
-
+  toggleBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0369a1',
+  },
   webContentWrapper: {
     flex: 1,
-    marginTop: 95,
   },
-
   webListSection: {
     flex: 1,
     padding: 16,
@@ -395,20 +493,31 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: '#e2e8f0',
   },
-
+  webListCollapsed: {
+    flex: 0,
+    paddingVertical: 12,
+  },
+  listHeaderToggle: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
   webListTitle: {
     fontWeight: 'bold',
     fontSize: 16,
-    marginBottom: 10,
     color: '#0f172a',
   },
-
+  listToggleHint: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0284c7',
+  },
   emptySearchText: {
     paddingVertical: 16,
     color: '#64748b',
     textAlign: 'center',
   },
-
   webListItem: {
     paddingVertical: 12,
     paddingHorizontal: 10,
@@ -418,65 +527,29 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-
   webItemTitle: {
     fontWeight: '600',
     fontSize: 14,
     color: '#1e293b',
   },
-
   webItemSub: {
     fontSize: 12,
     color: '#64748b',
     marginTop: 2,
   },
-
   severityBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
   },
-
   severityText: {
     color: '#ffffff',
     fontSize: 11,
     fontWeight: 'bold',
   },
-
-  bgRed: {
-    backgroundColor: '#ef4444',
-  },
-
-  bgOrange: {
-    backgroundColor: '#f59e0b',
-  },
-
-  bgGreen: {
-    backgroundColor: '#10b981',
-  },
-
-  locationButton: {
-    position: 'absolute',
-    top: 155,
-    right: 16,
-    zIndex: 15,
-    backgroundColor: '#ffffff',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-  },
-
-  locationButtonText: {
-    color: '#0369a1',
-    fontWeight: '600',
-    fontSize: 12,
-  },
-
+  bgRed: { backgroundColor: '#ef4444' },
+  bgOrange: { backgroundColor: '#f59e0b' },
+  bgGreen: { backgroundColor: '#10b981' },
   fabButton: {
     position: 'absolute',
     bottom: 30,
@@ -490,14 +563,12 @@ const styles = StyleSheet.create({
     elevation: 6,
     zIndex: 20,
   },
-
   fabIcon: {
     color: '#ffffff',
     fontSize: 20,
     fontWeight: 'bold',
     marginRight: 6,
   },
-
   fabText: {
     color: '#ffffff',
     fontWeight: 'bold',
