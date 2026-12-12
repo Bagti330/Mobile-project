@@ -10,7 +10,7 @@ import {
   LayoutAnimation,
   UIManager,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReportStore } from '../store/useReportStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -24,6 +24,10 @@ import { AddReportModal } from '../components/AddReportModal';
 import { StatusBanner } from '../components/StatusBanner';
 import { SearchFilterBar } from '../components/SearchFilterBar';
 import {
+  MapHeaderSkeleton,
+  ReportCardSkeleton,
+} from '../components/SkeletonLoader';
+import {
   ReportCategory,
   SeverityLevel,
   ReportItem,
@@ -34,7 +38,6 @@ import {
   syncReportToServer,
 } from '../services/reportSync';
 
-// Aktifkan animasi buka-tutup halus di Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
@@ -43,6 +46,7 @@ const isWeb = Platform.OS === 'web';
 
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   const {
     reports,
@@ -55,6 +59,7 @@ export default function HomeScreen() {
   const saveCredentials = useAuthStore((state) => state.saveCredentials);
   const token = useAuthStore((state) => state.token);
   const reporterName = useAuthStore((state) => state.reporterName);
+  const isHydrated = useAuthStore((state) => state.isHydrated);
 
   const enqueueOfflineReport = useNetworkStore((state) => state.enqueueOfflineReport);
   const flushQueue = useNetworkStore((state) => state.flushQueue);
@@ -66,14 +71,13 @@ export default function HomeScreen() {
   );
   useNetworkSync(syncReport);
 
-  const { location, errorMsg } = useLocationTracking();
+  const { location, errorMsg, isLoading: isLocationLoading } = useLocationTracking();
 
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | 'Semua'>('Semua');
 
-  // State Buka-Tutup (Collapsible) untuk Header Filter & Daftar Laporan
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(true);
   const [isListExpanded, setIsListExpanded] = useState(true);
 
@@ -87,16 +91,13 @@ export default function HomeScreen() {
     setIsListExpanded((prev) => !prev);
   }, []);
 
-  // 1. Pipeline Pencarian RxJS dari Adam
   const searchedReports = useReportSearch(reports, searchQuery);
 
-  // 2. Filter Kategori (Memoized)
   const filteredReports = useMemo(() => {
     if (selectedCategory === 'Semua') return searchedReports;
     return searchedReports.filter((item) => item.category === selectedCategory);
   }, [searchedReports, selectedCategory]);
 
-  // 3. Handler Stabil untuk Optimasi Render 60 FPS
   const handleSelectReport = useCallback(
     (item: ReportItem) => {
       setSelectedReport(item);
@@ -178,15 +179,24 @@ export default function HomeScreen() {
     ]
   );
 
-  // =========================================================================
-  // 1. TAMPILAN BROWSER WEB (localhost:8081)
-  // =========================================================================
-  if (isWeb) {
-    if (!isMounted) {
-      return <SafeAreaView style={styles.container} />;
-    }
+  const headerTopOffset = isWeb ? 16 : Math.max(insets.top + 8, 16);
 
-    // Tinggi peta otomatis melebar jika daftar laporan ditutup
+  if (!isHydrated || (isWeb && !isMounted)) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <View style={styles.skeletonScreen}>
+          <MapHeaderSkeleton />
+          <View style={styles.skeletonListGroup}>
+            <ReportCardSkeleton />
+            <ReportCardSkeleton />
+            <ReportCardSkeleton />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (isWeb) {
     const mapHeight = isListExpanded
       ? Math.max(height * 0.52, 280)
       : Math.max(height - 130, 420);
@@ -198,9 +208,8 @@ export default function HomeScreen() {
     }&layer=mapnik&marker=${currentLat}%2C${currentLon}`;
 
     return (
-      <SafeAreaView style={styles.container}>
-        {/* Header Overlay dengan Tombol Buka/Tutup */}
-        <View style={styles.headerContainer}>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <View style={[styles.headerContainer, { top: headerTopOffset }]}>
           <View style={styles.headerTopRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.headerTitle}>Civic Pulse (Web Preview)</Text>
@@ -217,7 +226,7 @@ export default function HomeScreen() {
               activeOpacity={0.75}
             >
               <Text style={styles.toggleBtnText}>
-                {isHeaderExpanded ? '▲ Tutup Filter' : '▼ Cari & Filter'}
+                {isHeaderExpanded ? 'Tutup Filter' : 'Cari & Filter'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -234,7 +243,6 @@ export default function HomeScreen() {
           <StatusBanner permissionError={errorMsg} />
         </View>
 
-        {/* Peta & Panel Daftar Laporan yang Bisa Buka/Tutup */}
         <View
           style={[
             styles.webContentWrapper,
@@ -277,12 +285,15 @@ export default function HomeScreen() {
                 Daftar Laporan Masuk ({filteredReports.length})
               </Text>
               <Text style={styles.listToggleHint}>
-                {isListExpanded ? '▼ Perkecil' : '▲ Tampilkan Daftar'}
+                {isListExpanded ? 'Perkecil' : 'Tampilkan Daftar'}
               </Text>
             </TouchableOpacity>
 
             {isListExpanded && (
               <ScrollView showsVerticalScrollIndicator={false}>
+                {isLocationLoading && (
+                  <ReportCardSkeleton style={styles.inlineSkeletonGap} />
+                )}
                 {filteredReports.map((item) => (
                   <TouchableOpacity
                     key={item.id}
@@ -292,7 +303,7 @@ export default function HomeScreen() {
                     <View>
                       <Text style={styles.webItemTitle}>{item.title}</Text>
                       <Text style={styles.webItemSub}>
-                        {item.category} • {item.timestamp}
+                        {item.category} - {item.timestamp}
                       </Text>
                     </View>
 
@@ -345,16 +356,12 @@ export default function HomeScreen() {
     );
   }
 
-  // =========================================================================
-  // 2. TAMPILAN PERANGKAT SELULER (Android / iOS via Expo Go)
-  // =========================================================================
   const MapView = require('react-native-maps').default;
   const PROVIDER_DEFAULT = require('react-native-maps').PROVIDER_DEFAULT;
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header Overlay dengan Tombol Buka/Tutup agar Peta Lebih Luas di HP */}
-      <View style={styles.headerContainer}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <View style={[styles.headerContainer, { top: headerTopOffset }]}>
         <View style={styles.headerTopRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>Civic Pulse</Text>
@@ -371,7 +378,7 @@ export default function HomeScreen() {
             activeOpacity={0.75}
           >
             <Text style={styles.toggleBtnText}>
-              {isHeaderExpanded ? '▲ Tutup' : '▼ Cari'}
+              {isHeaderExpanded ? 'Tutup' : 'Cari'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -410,9 +417,23 @@ export default function HomeScreen() {
         ))}
       </MapView>
 
+      {isLocationLoading && !selectedReport && (
+        <View
+          style={[
+            styles.nativeLocationSkeleton,
+            { bottom: Math.max(insets.bottom + 84, 96) },
+          ]}
+        >
+          <ReportCardSkeleton />
+        </View>
+      )}
+
       {!selectedReport && (
         <TouchableOpacity
-          style={styles.fabButton}
+          style={[
+            styles.fabButton,
+            { bottom: Math.max(insets.bottom + 20, 30) },
+          ]}
           activeOpacity={0.8}
           onPress={() => setIsModalVisible(true)}
         >
@@ -439,6 +460,23 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
+  },
+  skeletonScreen: {
+    flex: 1,
+    padding: 16,
+    gap: 16,
+  },
+  skeletonListGroup: {
+    gap: 12,
+  },
+  inlineSkeletonGap: {
+    marginBottom: 10,
+  },
+  nativeLocationSkeleton: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 15,
   },
   headerContainer: {
     position: 'absolute',

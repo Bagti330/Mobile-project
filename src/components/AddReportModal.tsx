@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -13,7 +12,7 @@ import {
   Image,
   Alert,
 } from 'react-native';
-
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 
@@ -35,10 +34,6 @@ interface AddReportModalProps {
   ) => void;
 }
 
-// ==========================================
-// FUNGSI MENYIMPAN FOTO KE PENYIMPANAN INTERNAL
-// ==========================================
-
 const saveEvidencePhoto = async (
   sourceUri: string
 ): Promise<string> => {
@@ -52,66 +47,44 @@ const saveEvidencePhoto = async (
     throw new Error('Document directory tidak tersedia.');
   }
 
-  // Folder penyimpanan foto bukti
   const folder = `${documentDirectory}evidence/`;
-
-  // Periksa apakah folder sudah tersedia
   const folderInfo = await FileSystem.getInfoAsync(folder);
 
-  // Buat folder jika belum ada
   if (!folderInfo.exists) {
     await FileSystem.makeDirectoryAsync(folder, {
       intermediates: true,
     });
   }
 
-  // Buat nama file unik
   const fileName = `evidence_${Date.now()}.jpg`;
-
   const destination = `${folder}${fileName}`;
 
-  // Salin foto ke penyimpanan internal aplikasi
   await FileSystem.copyAsync({
     from: sourceUri,
     to: destination,
   });
 
-  console.log('Foto berhasil disimpan:', destination);
-
   return destination;
 };
-
-// ==========================================
-// KOMPONEN ADD REPORT MODAL
-// ==========================================
 
 export const AddReportModal = ({
   visible,
   onClose,
   onSubmit,
 }: AddReportModalProps) => {
+  const insets = useSafeAreaInsets();
   const [nik, setNik] = useState('');
   const [title, setTitle] = useState('');
-
   const [category, setCategory] =
     useState<ReportCategory>('Bencana Alam');
-
   const [severity, setSeverity] =
     useState<SeverityLevel>('Sedang');
-
   const [description, setDescription] = useState('');
-
   const [photoUri, setPhotoUri] = useState<string | undefined>();
-
   const [isSaving, setIsSaving] = useState(false);
-
-  // ==========================================
-  // MEMILIH FOTO KAMERA / GALERI
-  // ==========================================
 
   const handlePickImage = async (useCamera: boolean) => {
     try {
-      // Meminta izin kamera hanya ketika tombol kamera ditekan
       if (useCamera) {
         const permission =
           await ImagePicker.requestCameraPermissionsAsync();
@@ -126,7 +99,6 @@ export const AddReportModal = ({
         }
       }
 
-      // Membuka kamera atau galeri
       const result = useCamera
         ? await ImagePicker.launchCameraAsync({
             allowsEditing: true,
@@ -140,19 +112,16 @@ export const AddReportModal = ({
             quality: 0.7,
           });
 
-      // Jika pengguna membatalkan pemilihan foto
       if (result.canceled || !result.assets?.length) {
         return;
       }
 
       setIsSaving(true);
 
-      // Salin foto ke penyimpanan internal aplikasi
       const savedUri = await saveEvidencePhoto(
         result.assets[0].uri
       );
 
-      // Simpan URI foto
       setPhotoUri(savedUri);
 
       if (Platform.OS !== 'web') {
@@ -173,12 +142,7 @@ export const AddReportModal = ({
     }
   };
 
-  // ==========================================
-  // MENGIRIM LAPORAN
-  // ==========================================
-
   const handleSubmit = () => {
-    // Validasi NIK
     if (!/^\d{16}$/.test(nik.trim())) {
       Alert.alert(
         'Validasi NIK',
@@ -188,17 +152,15 @@ export const AddReportModal = ({
       return;
     }
 
-    // Validasi judul dan deskripsi
     if (!title.trim() || !description.trim()) {
       Alert.alert(
         'Form Belum Lengkap',
-        'Mohon isi judul dan deskripsi laporan!'
+        'Mohon isi judul dan deskripsi laporan.'
       );
 
       return;
     }
 
-    // Mengirim data laporan ke halaman utama
     onSubmit(
       title.trim(),
       category,
@@ -208,7 +170,6 @@ export const AddReportModal = ({
       photoUri
     );
 
-    // Reset formulir
     setNik('');
     setTitle('');
     setCategory('Bencana Alam');
@@ -219,10 +180,6 @@ export const AddReportModal = ({
     onClose();
   };
 
-  // ==========================================
-  // TAMPILAN MODAL
-  // ==========================================
-
   return (
     <Modal
       visible={visible}
@@ -232,26 +189,32 @@ export const AddReportModal = ({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
         style={styles.modalOverlay}
       >
-        <View style={styles.modalContent}>
-
-          {/* HEADER */}
+        <View
+          style={[
+            styles.modalContent,
+            { paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+        >
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>
-              🚨 Buat Laporan Baru
+              Buat Laporan Baru
             </Text>
 
             <TouchableOpacity onPress={onClose}>
-              <Text style={styles.closeIcon}>✕</Text>
+              <Text style={styles.closeIcon}>X</Text>
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
-
-            {/* NIK */}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.scrollContent}
+          >
             <Text style={styles.label}>
-              NIK Pelapor (Terenkripsi Aman 🔒)
+              NIK Pelapor (Terenkripsi Aman)
             </Text>
 
             <TextInput
@@ -263,7 +226,6 @@ export const AddReportModal = ({
               onChangeText={setNik}
             />
 
-            {/* JUDUL LAPORAN */}
             <Text style={styles.label}>
               Judul Laporan
             </Text>
@@ -275,7 +237,6 @@ export const AddReportModal = ({
               onChangeText={setTitle}
             />
 
-            {/* KATEGORI */}
             <Text style={styles.label}>
               Kategori
             </Text>
@@ -308,7 +269,6 @@ export const AddReportModal = ({
               ))}
             </View>
 
-            {/* TINGKAT BAHAYA */}
             <Text style={styles.label}>
               Tingkat Bahaya
             </Text>
@@ -342,44 +302,38 @@ export const AddReportModal = ({
               ))}
             </View>
 
-            {/* FOTO BUKTI */}
             <Text style={styles.label}>
               Foto Bukti Kejadian
             </Text>
 
             <View style={styles.photoActionRow}>
-
-              {/* TOMBOL KAMERA */}
               <TouchableOpacity
                 style={styles.photoBtn}
                 onPress={() => handlePickImage(true)}
                 disabled={isSaving}
               >
                 <Text style={styles.photoBtnText}>
-                  📷 Ambil Foto
+                  Ambil Foto
                 </Text>
               </TouchableOpacity>
 
-              {/* TOMBOL GALERI */}
               <TouchableOpacity
                 style={styles.photoBtn}
                 onPress={() => handlePickImage(false)}
                 disabled={isSaving}
               >
                 <Text style={styles.photoBtnText}>
-                  🖼️ Pilih Galeri
+                  Pilih Galeri
                 </Text>
               </TouchableOpacity>
             </View>
 
-            {/* STATUS PENYIMPANAN */}
             {isSaving && (
               <Text style={styles.savingText}>
                 Menyimpan foto...
               </Text>
             )}
 
-            {/* PREVIEW FOTO */}
             {photoUri && (
               <View style={styles.previewContainer}>
                 <Image
@@ -388,7 +342,7 @@ export const AddReportModal = ({
                 />
 
                 <Text style={styles.savedText}>
-                  ✓ Foto berhasil disimpan
+                  Foto berhasil disimpan
                 </Text>
 
                 <TouchableOpacity
@@ -402,7 +356,6 @@ export const AddReportModal = ({
               </View>
             )}
 
-            {/* DESKRIPSI */}
             <Text style={styles.label}>
               Deskripsi Kejadian
             </Text>
@@ -416,7 +369,6 @@ export const AddReportModal = ({
               onChangeText={setDescription}
             />
 
-            {/* TOMBOL KIRIM */}
             <TouchableOpacity
               style={[
                 styles.submitButton,
@@ -430,17 +382,12 @@ export const AddReportModal = ({
                 Kirim Laporan
               </Text>
             </TouchableOpacity>
-
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 };
-
-// ==========================================
-// STYLING
-// ==========================================
 
 const styles = StyleSheet.create({
   modalOverlay: {
@@ -455,6 +402,10 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     padding: 20,
     maxHeight: '90%',
+  },
+
+  scrollContent: {
+    paddingBottom: 24,
   },
 
   modalHeader: {
