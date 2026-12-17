@@ -1,7 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { useMapStore, type Coordinate, type MarkerData } from '@/store/useMapStore';
 import { calculateDistanceInKm } from '@/utils/haversine';
+import {
+  buildEsriSatelliteLeafletHtml,
+  type EsriLeafletMarkerItem,
+  type EsriLeafletSyncPayload,
+} from '@/utils/esriLeafletHtml';
 
 export interface InteractiveMapProps {
   onMarkerPress?: (marker: MarkerData) => void;
@@ -12,22 +17,119 @@ export function InteractiveMap({
   onMarkerPress,
   enableAddMarkerOnPress = true,
 }: InteractiveMapProps) {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const mapReadyRef = useRef<boolean>(false);
+  const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+
   const currentLocation = useMapStore((state) => state.currentLocation);
   const markers = useMapStore((state) => state.markers);
   const addMarker = useMapStore((state) => state.addMarker);
 
-  const centerLat = currentLocation?.latitude ?? -6.2088;
-  const centerLon = currentLocation?.longitude ?? 106.8456;
+  const centerLat = currentLocation?.latitude ?? -7.9666;
+  const centerLon = currentLocation?.longitude ?? 112.6326;
 
-  const mapEmbedUrl = useMemo(() => {
-    const bboxDelta = 0.02;
-    const minLon = centerLon - bboxDelta;
-    const minLat = centerLat - bboxDelta;
-    const maxLon = centerLon + bboxDelta;
-    const maxLat = centerLat + bboxDelta;
+  const initialHtml = useMemo(
+    () => buildEsriSatelliteLeafletHtml(-7.9666, 112.6326, 14),
+    []
+  );
 
-    return `https://www.openstreetmap.org/export/embed.html?bbox=${minLon}%2C${minLat}%2C${maxLon}%2C${maxLat}&layer=mapnik&marker=${centerLat}%2C${centerLon}`;
-  }, [centerLat, centerLon]);
+  const leafletMarkers = useMemo<EsriLeafletMarkerItem[]>(
+    () =>
+      markers.map((marker, index) => ({
+        id: marker.id,
+        title: `Laporan #${index + 1}`,
+        subtitle: `${marker.coordinate.latitude.toFixed(4)}, ${marker.coordinate.longitude.toFixed(4)}`,
+        color: '#ef4444',
+        symbol: String(index + 1),
+        latitude: marker.coordinate.latitude,
+        longitude: marker.coordinate.longitude,
+      })),
+    [markers]
+  );
+
+  const syncMapToIframe = useCallback(
+    (forceFly = false) => {
+      const targetWindow = iframeRef.current?.contentWindow;
+      if (!targetWindow || !mapReadyRef.current) {
+        return;
+      }
+
+      const selectedMarker = markers.find((item) => item.id === selectedMarkerId);
+      const center = selectedMarker
+        ? selectedMarker.coordinate
+        : { latitude: centerLat, longitude: centerLon };
+
+      const payload: EsriLeafletSyncPayload = {
+        center,
+        userLocation: currentLocation,
+        markers: leafletMarkers,
+        selectedMarkerId,
+        shouldFlyToCenter: forceFly,
+      };
+
+      targetWindow.postMessage({ type: 'SYNC_MAP', payload }, '*');
+    },
+    [centerLat, centerLon, currentLocation, leafletMarkers, markers, selectedMarkerId]
+  );
+
+  useEffect(() => {
+    syncMapToIframe(false);
+  }, [syncMapToIframe]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) {
+        return;
+      }
+
+      const data = event.data as
+        | { type: 'MAP_READY' }
+        | { type: 'SELECT_MARKER'; id: string }
+        | { type: 'MAP_CLICK'; latitude: number; longitude: number }
+        | undefined;
+
+      if (!data || typeof data !== 'object') {
+        return;
+      }
+
+      if (data.type === 'MAP_READY') {
+        mapReadyRef.current = true;
+        syncMapToIframe(true);
+        return;
+      }
+
+      if (data.type === 'SELECT_MARKER') {
+        setSelectedMarkerId(data.id);
+        const matched = markers.find((item) => item.id === data.id);
+        if (matched) {
+          onMarkerPress?.(matched);
+        }
+        return;
+      }
+
+      if (data.type === 'MAP_CLICK' && enableAddMarkerOnPress) {
+        const newMarker: MarkerData = {
+          id: `marker-${Date.now()}`,
+          coordinate: {
+            latitude: data.latitude,
+            longitude: data.longitude,
+          },
+          timestamp: Date.now(),
+        };
+        addMarker(newMarker);
+        setSelectedMarkerId(newMarker.id);
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+    };
+  }, [addMarker, enableAddMarkerOnPress, markers, onMarkerPress, syncMapToIframe]);
 
   const handleSimulateAddMarker = () => {
     if (!enableAddMarkerOnPress) return;
@@ -47,19 +149,26 @@ export function InteractiveMap({
     };
 
     addMarker(newMarker);
+    setSelectedMarkerId(newMarker.id);
   };
 
   return (
     <View style={styles.container}>
       <View style={styles.iframeContainer}>
         <iframe
-          src={mapEmbedUrl}
+          ref={iframeRef}
+          srcDoc={initialHtml}
+          onLoad={() => {
+            mapReadyRef.current = true;
+            syncMapToIframe(true);
+          }}
           style={{
             border: 'none',
             width: '100%',
             height: '100%',
+            display: 'block',
           }}
-          title="OpenStreetMap Civic Pulse"
+          title="Esri World Imagery Civic Pulse"
         />
       </View>
 
@@ -77,7 +186,7 @@ export function InteractiveMap({
 
         {markers.length === 0 ? (
           <Text style={styles.emptyText}>
-            Belum ada marker laporan. Pilih Tambah Titik untuk simulasi penambahan laporan.
+            Belum ada marker laporan. Klik peta atau pilih Tambah Titik untuk simulasi penambahan laporan.
           </Text>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.markerList}>
@@ -89,15 +198,21 @@ export function InteractiveMap({
               return (
                 <TouchableOpacity
                   key={marker.id}
-                  style={styles.markerCard}
-                  onPress={() => onMarkerPress?.(marker)}>
+                  style={[
+                    styles.markerCard,
+                    selectedMarkerId === marker.id && styles.markerCardSelected,
+                  ]}
+                  onPress={() => {
+                    setSelectedMarkerId(marker.id);
+                    onMarkerPress?.(marker);
+                  }}>
                   <Text style={styles.markerCardTitle}>Laporan #{index + 1}</Text>
                   <Text style={styles.markerCardCoord}>
                     {marker.coordinate.latitude.toFixed(4)}, {marker.coordinate.longitude.toFixed(4)}
                   </Text>
                   {distanceKm !== null && (
                     <Text style={styles.markerCardDistance}>
-                      📍 {distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(2)} km`}
+                      {distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(2)} km`}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -113,25 +228,28 @@ export function InteractiveMap({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    minWidth: 0,
     position: 'relative',
-    backgroundColor: '#E5E7EB',
+    backgroundColor: '#0f172a',
   },
   iframeContainer: {
     flex: 1,
+    minWidth: 0,
     width: '100%',
     height: '100%',
+    overflow: 'hidden',
   },
   overlayPanel: {
     position: 'absolute',
     bottom: 16,
     left: 16,
     right: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 16,
     padding: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.22,
     shadowRadius: 10,
     elevation: 5,
   },
@@ -174,6 +292,10 @@ const styles = StyleSheet.create({
     minWidth: 120,
     borderWidth: 1,
     borderColor: '#E5E7EB',
+  },
+  markerCardSelected: {
+    backgroundColor: '#E0F2FE',
+    borderColor: '#0284C7',
   },
   markerCardTitle: {
     fontWeight: '700',

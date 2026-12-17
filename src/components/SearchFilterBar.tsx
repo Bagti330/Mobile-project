@@ -14,6 +14,7 @@ interface SearchFilterBarProps {
   onSearchChange: (text: string) => void;
   selectedCategory: ReportCategory | 'Semua';
   onSelectCategory: (category: ReportCategory | 'Semua') => void;
+  horizontal?: boolean;
 }
 
 const CATEGORIES: (ReportCategory | 'Semua')[] = [
@@ -29,12 +30,11 @@ export const SearchFilterBar = React.memo(
     onSearchChange,
     selectedCategory,
     onSelectCategory,
+    horizontal = false,
   }: SearchFilterBarProps) => {
     return (
-      <View style={styles.container}>
-        {/* Kolom Input Pencarian (Terhubung ke RxJS debounceTime) */}
-        <View style={styles.searchBox}>
-          <Text style={styles.searchIcon}>🔍</Text>
+      <View style={[styles.container, horizontal && styles.containerHorizontal]}>
+        <View style={[styles.searchBox, horizontal && styles.searchBoxHorizontal]}>
           <TextInput
             style={styles.input}
             placeholder="Cari lokasi atau judul laporan..."
@@ -49,15 +49,15 @@ export const SearchFilterBar = React.memo(
               style={styles.clearBtn}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={styles.clearText}>✕</Text>
+              <Text style={styles.clearText}>X</Text>
             </TouchableOpacity>
           )}
         </View>
 
-        {/* Chip Filter Kategori */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={horizontal ? styles.filterScrollHorizontal : undefined}
           contentContainerStyle={styles.filterRow}
         >
           {CATEGORIES.map((cat) => {
@@ -81,24 +81,32 @@ export const SearchFilterBar = React.memo(
   }
 );
 
+SearchFilterBar.displayName = 'SearchFilterBar';
+
 const styles = StyleSheet.create({
   container: {
     marginTop: 10,
     gap: 8,
   },
+  containerHorizontal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#f8fafc',
     borderRadius: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     height: 38,
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
-  searchIcon: {
-    fontSize: 14,
-    marginRight: 6,
+  searchBoxHorizontal: {
+    flex: 1,
+    minWidth: 220,
+    maxWidth: 380,
   },
   input: {
     flex: 1,
@@ -108,21 +116,27 @@ const styles = StyleSheet.create({
   },
   clearBtn: {
     paddingHorizontal: 4,
+    marginLeft: 6,
   },
   clearText: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#64748b',
     fontWeight: 'bold',
   },
+  filterScrollHorizontal: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   filterRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
-    paddingBottom: 2,
+    paddingVertical: 2,
   },
   chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 18,
     backgroundColor: '#f8fafc',
     borderWidth: 1,
     borderColor: '#cbd5e1',
@@ -132,7 +146,7 @@ const styles = StyleSheet.create({
     borderColor: '#0284c7',
   },
   chipText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
     color: '#475569',
   },

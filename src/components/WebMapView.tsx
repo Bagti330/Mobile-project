@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -8,17 +8,24 @@ import {
 } from 'react-native';
 import type { ReportItem, SeverityLevel } from '../types/report';
 import { calculateDistanceInKm, type Coordinate } from '../utils/haversine';
+import {
+  buildEsriSatelliteLeafletHtml,
+  type EsriLeafletMarkerItem,
+  type EsriLeafletSyncPayload,
+} from '../utils/esriLeafletHtml';
 
 const DEFAULT_COORDINATE: Coordinate = {
   latitude: -7.9666,
   longitude: 112.6326,
 };
 
-interface WebMapViewProps {
+export interface WebMapViewProps {
   reports: ReportItem[];
   selectedReport: ReportItem | null;
   userLocation: Coordinate | null;
   onSelectReport: (report: ReportItem) => void;
+  onClearSelection?: () => void;
+  showOverlayPanel?: boolean;
 }
 
 const getSeverityColor = (severity: SeverityLevel): string => {
@@ -32,13 +39,15 @@ const getSeverityColor = (severity: SeverityLevel): string => {
   }
 };
 
-const buildOpenStreetMapEmbedUrl = (center: Coordinate): string => {
-  const delta = 0.015;
-  const minLon = center.longitude - delta;
-  const minLat = center.latitude - delta;
-  const maxLon = center.longitude + delta;
-  const maxLat = center.latitude + delta;
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${minLon},${minLat},${maxLon},${maxLat}&layer=mapnik&marker=${center.latitude},${center.longitude}`;
+const getSeveritySymbol = (severity: SeverityLevel): string => {
+  switch (severity) {
+    case 'Tinggi':
+      return '!';
+    case 'Sedang':
+      return 'S';
+    default:
+      return 'R';
+  }
 };
 
 export const WebMapView = ({
@@ -46,70 +55,186 @@ export const WebMapView = ({
   selectedReport,
   userLocation,
   onSelectReport,
+  onClearSelection,
+  showOverlayPanel = true,
 }: WebMapViewProps) => {
-  const originCoordinate = userLocation ?? DEFAULT_COORDINATE;
-  const centerCoordinate = selectedReport ? selectedReport.coordinate : originCoordinate;
-  const mapUrl = buildOpenStreetMapEmbedUrl(centerCoordinate);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const mapReadyRef = useRef<boolean>(false);
+  const previousUserCoordRef = useRef<string>('');
+
+  const originCoordinate = useMemo<Coordinate>(
+    () => userLocation ?? DEFAULT_COORDINATE,
+    [userLocation]
+  );
+
+  const initialHtml = useMemo(
+    () =>
+      buildEsriSatelliteLeafletHtml(
+        DEFAULT_COORDINATE.latitude,
+        DEFAULT_COORDINATE.longitude,
+        14
+      ),
+    []
+  );
+
+  const markers = useMemo<EsriLeafletMarkerItem[]>(
+    () =>
+      reports.map((report) => ({
+        id: report.id,
+        title: report.title,
+        subtitle: report.severity,
+        color: getSeverityColor(report.severity),
+        symbol: getSeveritySymbol(report.severity),
+        latitude: report.coordinate.latitude,
+        longitude: report.coordinate.longitude,
+      })),
+    [reports]
+  );
+
+  const syncMapToIframe = useCallback(
+    (forceFly = false) => {
+      const targetWindow = iframeRef.current?.contentWindow;
+      if (!targetWindow || !mapReadyRef.current) {
+        return;
+      }
+
+      const center = selectedReport ? selectedReport.coordinate : originCoordinate;
+      const userCoordKey = `${originCoordinate.latitude.toFixed(5)},${originCoordinate.longitude.toFixed(5)}`;
+      const userLocationChanged =
+        !selectedReport && previousUserCoordRef.current !== userCoordKey;
+
+      if (userLocationChanged) {
+        previousUserCoordRef.current = userCoordKey;
+      }
+
+      const payload: EsriLeafletSyncPayload = {
+        center,
+        userLocation: originCoordinate,
+        markers,
+        selectedMarkerId: selectedReport ? selectedReport.id : null,
+        shouldFlyToCenter: forceFly || userLocationChanged,
+      };
+
+      targetWindow.postMessage({ type: 'SYNC_MAP', payload }, '*');
+    },
+    [markers, originCoordinate, selectedReport]
+  );
+
+  useEffect(() => {
+    syncMapToIframe(false);
+  }, [syncMapToIframe]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) {
+        return;
+      }
+
+      const data = event.data as
+        | { type: 'MAP_READY' }
+        | { type: 'SELECT_MARKER'; id: string }
+        | { type: 'MAP_CLICK'; latitude: number; longitude: number }
+        | undefined;
+
+      if (!data || typeof data !== 'object') {
+        return;
+      }
+
+      if (data.type === 'MAP_READY') {
+        mapReadyRef.current = true;
+        syncMapToIframe(true);
+        return;
+      }
+
+      if (data.type === 'SELECT_MARKER') {
+        const matched = reports.find((item) => item.id === data.id);
+        if (matched) {
+          onSelectReport(matched);
+        }
+        return;
+      }
+
+      if (data.type === 'MAP_CLICK') {
+        onClearSelection?.();
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+    };
+  }, [onClearSelection, onSelectReport, reports, syncMapToIframe]);
 
   return (
     <View style={styles.container}>
       <View style={styles.mapFrameWrapper}>
         <iframe
-          title="Civic Pulse OpenStreetMap"
-          src={mapUrl}
+          ref={iframeRef}
+          title="Civic Pulse Esri Satellite Hybrid Map"
+          srcDoc={initialHtml}
+          onLoad={() => {
+            mapReadyRef.current = true;
+            syncMapToIframe(true);
+          }}
           style={{
             width: '100%',
             height: '100%',
-            border: 0,
+            border: 'none',
+            display: 'block',
           }}
-          loading="lazy"
         />
       </View>
 
-      <View style={styles.panel}>
-        <View style={styles.panelHeader}>
-          <Text style={styles.panelTitle}>Daftar Laporan Sekitar</Text>
-          <Text style={styles.panelCount}>{reports.length} Laporan</Text>
-        </View>
+      {showOverlayPanel && (
+        <View style={styles.panel}>
+          <View style={styles.panelHeader}>
+            <Text style={styles.panelTitle}>Daftar Laporan Sekitar</Text>
+            <Text style={styles.panelCount}>{reports.length} Laporan</Text>
+          </View>
 
-        <ScrollView
-          style={styles.reportList}
-          contentContainerStyle={styles.reportListContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {reports.map((report) => {
-            const distanceKm = calculateDistanceInKm(originCoordinate, report.coordinate);
-            const isSelected = selectedReport?.id === report.id;
-            const severityColor = getSeverityColor(report.severity);
+          <ScrollView
+            style={styles.reportList}
+            contentContainerStyle={styles.reportListContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {reports.map((report) => {
+              const distanceKm = calculateDistanceInKm(originCoordinate, report.coordinate);
+              const isSelected = selectedReport?.id === report.id;
+              const severityColor = getSeverityColor(report.severity);
 
-            return (
-              <TouchableOpacity
-                key={report.id}
-                style={[styles.reportItem, isSelected && styles.reportItemSelected]}
-                activeOpacity={0.8}
-                onPress={() => onSelectReport(report)}
-              >
-                <View style={styles.reportItemTop}>
-                  <View style={styles.severityRow}>
-                    <View style={[styles.severityDot, { backgroundColor: severityColor }]} />
-                    <Text style={[styles.severityLabel, { color: severityColor }]}>
-                      {report.severity}
-                    </Text>
+              return (
+                <TouchableOpacity
+                  key={report.id}
+                  style={[styles.reportItem, isSelected && styles.reportItemSelected]}
+                  activeOpacity={0.8}
+                  onPress={() => onSelectReport(report)}
+                >
+                  <View style={styles.reportItemTop}>
+                    <View style={styles.severityRow}>
+                      <View style={[styles.severityDot, { backgroundColor: severityColor }]} />
+                      <Text style={[styles.severityLabel, { color: severityColor }]}>
+                        {report.severity}
+                      </Text>
+                    </View>
+                    <Text style={styles.distanceText}>{distanceKm.toFixed(2)} km</Text>
                   </View>
-                  <Text style={styles.distanceText}>{distanceKm.toFixed(2)} km</Text>
-                </View>
 
-                <Text style={styles.reportTitle} numberOfLines={1}>
-                  {report.title}
-                </Text>
-                <Text style={styles.reportMeta} numberOfLines={1}>
-                  {report.category} - {report.timestamp}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+                  <Text style={styles.reportTitle} numberOfLines={1}>
+                    {report.title}
+                  </Text>
+                  <Text style={styles.reportMeta} numberOfLines={1}>
+                    {report.category} - {report.timestamp}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
     </View>
   );
 };
@@ -117,13 +242,16 @@ export const WebMapView = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    minWidth: 0,
     position: 'relative',
-    backgroundColor: '#e2e8f0',
+    backgroundColor: '#0f172a',
   },
   mapFrameWrapper: {
     flex: 1,
+    minWidth: 0,
     width: '100%',
     height: '100%',
+    overflow: 'hidden',
   },
   panel: {
     position: 'absolute',
@@ -137,7 +265,7 @@ const styles = StyleSheet.create({
     padding: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 6,
   },

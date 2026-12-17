@@ -30,6 +30,7 @@ import { ReportDetailCard } from '../components/ReportDetailCard';
 import { AddReportModal } from '../components/AddReportModal';
 import { StatusBanner } from '../components/StatusBanner';
 import { SearchFilterBar } from '../components/SearchFilterBar';
+import { WebMapView } from '../components/WebMapView';
 import {
   MapHeaderSkeleton,
   ReportCardSkeleton,
@@ -57,6 +58,7 @@ export default function HomeScreen() {
   const isLandscape = width > height;
   const isCompactLandscape = isLandscape && height < 520;
   const isSplitWebLayout = isWeb && isLandscape && width >= 768;
+  const isHorizontalFilterBar = isWeb && width >= 860;
 
   const {
     reports,
@@ -169,6 +171,13 @@ export default function HomeScreen() {
 
   const currentLat = location ? location.coords.latitude : -7.96662;
   const currentLon = location ? location.coords.longitude : 112.63263;
+  const userCoordinate = useMemo(
+    () => ({
+      latitude: currentLat,
+      longitude: currentLon,
+    }),
+    [currentLat, currentLon]
+  );
 
   const handleAddReport = useCallback(
     async (
@@ -217,7 +226,7 @@ export default function HomeScreen() {
     ]
   );
 
-  const headerTopOffset = isWeb ? 16 : Math.max(insets.top + 6, 12);
+  const headerTopOffset = Math.max(insets.top + 6, 12);
   const horizontalLeftOffset = Math.max(insets.left + 12, 16);
   const horizontalRightOffset = Math.max(insets.right + 12, 16);
   const nativeLandscapeHeaderMaxWidth = Math.min(
@@ -225,9 +234,9 @@ export default function HomeScreen() {
     520
   );
   const fabBottomOffset = isWeb
-    ? 24
+    ? 52
     : Math.max(insets.bottom + (isLandscape ? 14 : 20), isLandscape ? 18 : 30);
-  const fabRightOffset = Math.max(insets.right + 16, 20);
+  const fabRightOffset = isWeb ? 24 : Math.max(insets.right + 16, 20);
 
   const renderAnimatedFab = () => {
     if (selectedReport) {
@@ -282,99 +291,75 @@ export default function HomeScreen() {
   }
 
   if (isWeb) {
-    const headerReservedHeight = isHeaderExpanded
-      ? isCompactLandscape
-        ? 142
-        : 158
-      : 76;
-    const stackedMapHeight = isListExpanded
-      ? Math.max(height * (isLandscape ? 0.48 : 0.52), 240)
-      : Math.max(height - headerReservedHeight - 64, 340);
-    const splitSidePanelWidth = isListExpanded
-      ? Math.min(Math.round(width * 0.36), 400)
-      : 210;
-
-    const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${
-      currentLon - 0.02
-    }%2C${currentLat - 0.02}%2C${currentLon + 0.02}%2C${
-      currentLat + 0.02
-    }&layer=mapnik&marker=${currentLat}%2C${currentLon}`;
+    const splitPanelWidth = isListExpanded ? 360 : 210;
 
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <View
-          style={[
-            styles.headerContainer,
-            {
-              top: headerTopOffset,
-              left: horizontalLeftOffset,
-              right: horizontalRightOffset,
-              padding: isCompactLandscape ? 10 : 14,
-            },
-          ]}
-        >
-          <View style={styles.headerTopRow}>
-            <View style={styles.headerTitleGroup}>
-              <Text style={styles.headerTitle}>Civic Pulse (Web Preview)</Text>
-              {isHeaderExpanded && !isCompactLandscape && (
-                <Text style={styles.headerSubtitle}>
-                  Pantau & Laporkan Infrastruktur Kota
+        <View style={styles.webTopBarWrapper}>
+          <View
+            style={[
+              styles.webHeaderCard,
+              isCompactLandscape && styles.webHeaderCardCompact,
+            ]}
+          >
+            <View style={styles.headerTopRow}>
+              <View style={styles.headerTitleGroup}>
+                <Text style={styles.headerTitle}>Civic Pulse</Text>
+                {isHeaderExpanded && !isCompactLandscape && (
+                  <Text style={styles.headerSubtitle}>
+                    Pantau & Laporkan Infrastruktur Kota
+                  </Text>
+                )}
+              </View>
+
+              <TouchableOpacity
+                onPress={toggleHeader}
+                style={styles.toggleBtn}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.toggleBtnText}>
+                  {isHeaderExpanded ? 'Tutup Filter' : 'Cari & Filter'}
                 </Text>
-              )}
+              </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              onPress={toggleHeader}
-              style={styles.toggleBtn}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.toggleBtnText}>
-                {isHeaderExpanded ? 'Tutup Filter' : 'Cari & Filter'}
-              </Text>
-            </TouchableOpacity>
+            {isHeaderExpanded && (
+              <SearchFilterBar
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                selectedCategory={selectedCategory}
+                onSelectCategory={setSelectedCategory}
+                horizontal={isHorizontalFilterBar}
+              />
+            )}
+
+            <StatusBanner permissionError={errorMsg} />
           </View>
-
-          {isHeaderExpanded && (
-            <SearchFilterBar
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-            />
-          )}
-
-          <StatusBanner permissionError={errorMsg} />
         </View>
 
         <View
           style={[
             styles.webContentWrapper,
             isSplitWebLayout && styles.webContentSplit,
-            { marginTop: headerReservedHeight },
           ]}
         >
           <View
             style={
               isSplitWebLayout
                 ? styles.webMapSplitPane
-                : {
-                    width: '100%',
-                    height: stackedMapHeight,
-                    overflow: 'hidden',
-                  }
+                : [
+                    styles.webMapStackedPane,
+                    !isListExpanded && styles.webMapStackedFull,
+                  ]
             }
           >
-            <iframe
-              src={osmUrl}
-              width={isSplitWebLayout ? width - splitSidePanelWidth : width}
-              height={isSplitWebLayout ? height - headerReservedHeight : stackedMapHeight}
-              style={{
-                width: '100%',
-                height: '100%',
-                border: 'none',
-                display: 'block',
-              }}
-              title="Civic Pulse Web Map"
+            <WebMapView
+              reports={filteredReports}
+              selectedReport={selectedReport}
+              userLocation={userCoordinate}
+              onSelectReport={handleSelectReport}
+              onClearSelection={handleCloseDetail}
+              showOverlayPanel={false}
             />
           </View>
 
@@ -382,7 +367,7 @@ export default function HomeScreen() {
             style={[
               styles.webListSection,
               isSplitWebLayout
-                ? [styles.webListSplitPane, { width: splitSidePanelWidth }]
+                ? [styles.webListSplitPane, { width: splitPanelWidth }]
                 : !isListExpanded && styles.webListCollapsed,
             ]}
           >
@@ -391,48 +376,59 @@ export default function HomeScreen() {
               style={styles.listHeaderToggle}
               activeOpacity={0.75}
             >
-              <Text style={styles.webListTitle}>
-                Daftar Laporan Masuk ({filteredReports.length})
+              <Text style={styles.webListTitle} numberOfLines={1}>
+                Daftar Laporan ({filteredReports.length})
               </Text>
               <Text style={styles.listToggleHint}>
-                {isListExpanded ? 'Perkecil' : 'Tampilkan Daftar'}
+                {isListExpanded ? 'Perkecil' : 'Tampilkan'}
               </Text>
             </TouchableOpacity>
 
             {isListExpanded && (
-              <ScrollView showsVerticalScrollIndicator={false}>
+              <ScrollView
+                style={styles.webListScroll}
+                contentContainerStyle={styles.webListScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
                 {isLocationLoading && (
                   <ReportCardSkeleton style={styles.inlineSkeletonGap} />
                 )}
-                {filteredReports.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    onPress={() => handleSelectReport(item)}
-                    style={styles.webListItem}
-                  >
-                    <View style={styles.webItemTextGroup}>
-                      <Text style={styles.webItemTitle} numberOfLines={1}>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.webItemSub}>
-                        {item.category} - {item.timestamp}
-                      </Text>
-                    </View>
-
-                    <View
+                {filteredReports.map((item) => {
+                  const isSelected = selectedReport?.id === item.id;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      onPress={() => handleSelectReport(item)}
                       style={[
-                        styles.severityBadge,
-                        item.severity === 'Tinggi'
-                          ? styles.bgRed
-                          : item.severity === 'Sedang'
-                          ? styles.bgOrange
-                          : styles.bgGreen,
+                        styles.webListItem,
+                        isSelected && styles.webListItemSelected,
                       ]}
+                      activeOpacity={0.8}
                     >
-                      <Text style={styles.severityText}>{item.severity}</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
+                      <View style={styles.webItemTextGroup}>
+                        <Text style={styles.webItemTitle} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.webItemSub} numberOfLines={1}>
+                          {item.category} - {item.timestamp}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.severityBadge,
+                          item.severity === 'Tinggi'
+                            ? styles.bgRed
+                            : item.severity === 'Sedang'
+                            ? styles.bgOrange
+                            : styles.bgGreen,
+                        ]}
+                      >
+                        <Text style={styles.severityText}>{item.severity}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
                 {filteredReports.length === 0 && (
                   <Text style={styles.emptySearchText}>
                     Tidak ada laporan yang cocok.
@@ -591,16 +587,48 @@ const styles = StyleSheet.create({
     position: 'absolute',
     zIndex: 15,
   },
+  webTopBarWrapper: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    zIndex: 10,
+  },
+  webHeaderCard: {
+    width: '100%',
+    maxWidth: 1280,
+    alignSelf: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  webHeaderCardCompact: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
   headerContainer: {
     position: 'absolute',
     zIndex: 10,
     backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderRadius: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     elevation: 4,
-    shadowColor: '#000',
+    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowRadius: 6,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -623,9 +651,9 @@ const styles = StyleSheet.create({
   },
   toggleBtn: {
     backgroundColor: '#e0f2fe',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#bae6fd',
   },
@@ -636,17 +664,32 @@ const styles = StyleSheet.create({
   },
   webContentWrapper: {
     flex: 1,
+    minHeight: 0,
+    width: '100%',
+    overflow: 'hidden',
   },
   webContentSplit: {
     flexDirection: 'row',
   },
   webMapSplitPane: {
     flex: 1,
+    minWidth: 0,
     height: '100%',
     overflow: 'hidden',
+    backgroundColor: '#e2e8f0',
+  },
+  webMapStackedPane: {
+    flex: 1.15,
+    minHeight: 240,
+    width: '100%',
+    overflow: 'hidden',
+    backgroundColor: '#e2e8f0',
+  },
+  webMapStackedFull: {
+    flex: 1,
   },
   webListSection: {
-    flex: 1,
+    flex: 0.85,
     padding: 16,
     backgroundColor: '#ffffff',
     borderTopWidth: 1,
@@ -654,23 +697,37 @@ const styles = StyleSheet.create({
   },
   webListSplitPane: {
     flex: 0,
+    flexShrink: 0,
+    height: '100%',
     borderTopWidth: 0,
     borderLeftWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
   },
   webListCollapsed: {
     flex: 0,
     paddingVertical: 12,
   },
+  webListScroll: {
+    flex: 1,
+  },
+  webListScrollContent: {
+    paddingBottom: 104,
+    gap: 8,
+  },
   listHeaderToggle: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
     gap: 8,
   },
   webListTitle: {
     fontWeight: 'bold',
-    fontSize: 16,
+    fontSize: 15,
     color: '#0f172a',
     flexShrink: 1,
   },
@@ -680,22 +737,30 @@ const styles = StyleSheet.create({
     color: '#0284c7',
   },
   emptySearchText: {
-    paddingVertical: 16,
+    paddingVertical: 20,
     color: '#64748b',
     textAlign: 'center',
+    fontSize: 13,
   },
   webListItem: {
     paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderBottomWidth: 1,
-    borderColor: '#f1f5f9',
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
   },
+  webListItemSelected: {
+    backgroundColor: '#e0f2fe',
+    borderColor: '#0284c7',
+  },
   webItemTextGroup: {
     flex: 1,
+    minWidth: 0,
   },
   webItemTitle: {
     fontWeight: '600',
@@ -711,6 +776,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
+    flexShrink: 0,
   },
   severityText: {
     color: '#ffffff',
