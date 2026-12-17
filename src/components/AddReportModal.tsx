@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -11,8 +11,17 @@ import {
   Platform,
   Image,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 
@@ -72,7 +81,12 @@ export const AddReportModal = ({
   onClose,
   onSubmit,
 }: AddReportModalProps) => {
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const isLandscape = width > height;
+  const isWideScreen = width >= 640;
+  const isCenteredDialog = isLandscape || isWideScreen;
+
   const [nik, setNik] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] =
@@ -82,6 +96,64 @@ export const AddReportModal = ({
   const [description, setDescription] = useState('');
   const [photoUri, setPhotoUri] = useState<string | undefined>();
   const [isSaving, setIsSaving] = useState(false);
+
+  const modalOpacity = useSharedValue(0);
+  const modalScale = useSharedValue(0.92);
+  const modalTranslateY = useSharedValue(24);
+
+  useEffect(() => {
+    if (visible) {
+      modalOpacity.value = 0;
+      modalScale.value = 0.92;
+      modalTranslateY.value = 24;
+
+      modalOpacity.value = withTiming(1, {
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+      });
+      modalScale.value = withSpring(1, {
+        damping: 18,
+        stiffness: 240,
+        mass: 0.8,
+      });
+      modalTranslateY.value = withSpring(0, {
+        damping: 20,
+        stiffness: 240,
+        mass: 0.8,
+      });
+    } else {
+      modalOpacity.value = 0;
+      modalScale.value = 0.92;
+      modalTranslateY.value = 24;
+    }
+
+    return () => {
+      cancelAnimation(modalOpacity);
+      cancelAnimation(modalScale);
+      cancelAnimation(modalTranslateY);
+    };
+  }, [visible, modalOpacity, modalScale, modalTranslateY]);
+
+  const modalAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: modalOpacity.value,
+    transform: [
+      { translateY: modalTranslateY.value },
+      { scale: modalScale.value },
+    ],
+  }));
+
+  const horizontalSafePadding = Math.max(insets.left + insets.right, 32);
+  const responsiveModalWidth = isCenteredDialog
+    ? Math.min(width - horizontalSafePadding, 620)
+    : width;
+  const responsiveMaxHeight = Math.round(height * (isLandscape ? 0.88 : 0.9));
+  const responsivePaddingHorizontal = isLandscape ? 18 : isWideScreen ? 24 : 20;
+  const responsivePaddingTop = isLandscape ? 14 : 20;
+  const responsivePaddingBottom = isCenteredDialog
+    ? isLandscape
+      ? 14
+      : 20
+    : Math.max(insets.bottom, 20);
 
   const handlePickImage = async (useCamera: boolean) => {
     try {
@@ -183,19 +255,30 @@ export const AddReportModal = ({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType="none"
       transparent={true}
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
-        style={styles.modalOverlay}
+        style={[
+          styles.modalOverlay,
+          isCenteredDialog && styles.modalOverlayCentered,
+        ]}
       >
-        <View
+        <Animated.View
           style={[
             styles.modalContent,
-            { paddingBottom: Math.max(insets.bottom, 20) },
+            isCenteredDialog && styles.modalContentCentered,
+            {
+              width: responsiveModalWidth,
+              maxHeight: responsiveMaxHeight,
+              paddingHorizontal: responsivePaddingHorizontal,
+              paddingTop: responsivePaddingTop,
+              paddingBottom: responsivePaddingBottom,
+            },
+            modalAnimatedStyle,
           ]}
         >
           <View style={styles.modalHeader}>
@@ -203,7 +286,7 @@ export const AddReportModal = ({
               Buat Laporan Baru
             </Text>
 
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={styles.closeIcon}>X</Text>
             </TouchableOpacity>
           </View>
@@ -213,29 +296,35 @@ export const AddReportModal = ({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.scrollContent}
           >
-            <Text style={styles.label}>
-              NIK Pelapor (Terenkripsi Aman)
-            </Text>
+            <View style={isLandscape ? styles.landscapeInputRow : undefined}>
+              <View style={isLandscape ? styles.landscapeFieldColumn : undefined}>
+                <Text style={styles.label}>
+                  NIK Pelapor (Terenkripsi Aman)
+                </Text>
 
-            <TextInput
-              style={styles.input}
-              placeholder="Masukkan 16 digit NIK Anda"
-              keyboardType="numeric"
-              maxLength={16}
-              value={nik}
-              onChangeText={setNik}
-            />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Masukkan 16 digit NIK Anda"
+                  keyboardType="numeric"
+                  maxLength={16}
+                  value={nik}
+                  onChangeText={setNik}
+                />
+              </View>
 
-            <Text style={styles.label}>
-              Judul Laporan
-            </Text>
+              <View style={isLandscape ? styles.landscapeFieldColumn : undefined}>
+                <Text style={styles.label}>
+                  Judul Laporan
+                </Text>
 
-            <TextInput
-              style={styles.input}
-              placeholder="Contoh: Pohon Tumbang di Jl. Melati"
-              value={title}
-              onChangeText={setTitle}
-            />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Contoh: Pohon Tumbang di Jl. Melati"
+                  value={title}
+                  onChangeText={setTitle}
+                />
+              </View>
+            </View>
 
             <Text style={styles.label}>
               Kategori
@@ -338,7 +427,10 @@ export const AddReportModal = ({
               <View style={styles.previewContainer}>
                 <Image
                   source={{ uri: photoUri }}
-                  style={styles.previewImage}
+                  style={[
+                    styles.previewImage,
+                    { height: isLandscape ? 120 : 160 },
+                  ]}
                 />
 
                 <Text style={styles.savedText}>
@@ -361,7 +453,11 @@ export const AddReportModal = ({
             </Text>
 
             <TextInput
-              style={[styles.input, styles.textArea]}
+              style={[
+                styles.input,
+                styles.textArea,
+                { height: isLandscape ? 70 : 85 },
+              ]}
               placeholder="Jelaskan detail lokasi dan kondisi terkini..."
               multiline
               numberOfLines={4}
@@ -383,7 +479,7 @@ export const AddReportModal = ({
               </Text>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -396,16 +492,38 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
 
+  modalOverlayCentered: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+
   modalContent: {
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    padding: 20,
-    maxHeight: '90%',
+  },
+
+  modalContentCentered: {
+    borderRadius: 20,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
   },
 
   scrollContent: {
     paddingBottom: 24,
+  },
+
+  landscapeInputRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+
+  landscapeFieldColumn: {
+    flex: 1,
   },
 
   modalHeader: {
@@ -445,7 +563,6 @@ const styles = StyleSheet.create({
   },
 
   textArea: {
-    height: 85,
     textAlignVertical: 'top',
   },
 
@@ -522,7 +639,6 @@ const styles = StyleSheet.create({
 
   previewImage: {
     width: '100%',
-    height: 160,
     borderRadius: 10,
   },
 

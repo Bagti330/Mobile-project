@@ -7,6 +7,7 @@ import {
   Linking,
   ActivityIndicator,
 } from 'react-native';
+import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useNetworkStore } from '../store/useNetworkStore';
 
 interface StatusBannerProps {
@@ -14,68 +15,76 @@ interface StatusBannerProps {
 }
 
 export const StatusBanner = React.memo(({ permissionError }: StatusBannerProps) => {
-  // Ambil state dari useNetworkStore milik Adam
-  // (Sesuaikan nama properti jika di store Adam menggunakan nama berbeda, misal: queue / pendingReports)
-  const isConnected = useNetworkStore((state: any) => state.isConnected ?? true);
-  const isSyncing = useNetworkStore((state: any) => state.isSyncing ?? false);
-  const queueCount = useNetworkStore(
-    (state: any) => state.offlineQueue?.length ?? state.queue?.length ?? 0
-  );
+  const isOnline = useNetworkStore((state) => state.isOnline);
+  const isSyncing = useNetworkStore((state) => state.isSyncing);
+  const queueCount = useNetworkStore((state) => state.pendingQueue.length);
 
-  const isOffline = isConnected === false;
-
-  if (!isOffline && !isSyncing && queueCount === 0 && !permissionError) {
-    return null;
-  }
+  const isOffline = !isOnline;
+  const showSyncBanner = !isOffline && (isSyncing || queueCount > 0);
+  const hasVisibleBanner = isOffline || showSyncBanner || Boolean(permissionError);
 
   return (
-    <View style={styles.container}>
-      {/* 1. Status Offline & Jumlah Antrean Tertunda */}
+    <View style={hasVisibleBanner ? styles.container : styles.emptyContainer}>
       {isOffline && (
-        <View style={[styles.banner, styles.offlineBanner]}>
+        <Animated.View
+          entering={FadeInUp.duration(220)}
+          exiting={FadeOutUp.duration(180)}
+          style={[styles.banner, styles.offlineBanner]}
+        >
           <Text style={styles.bannerText}>
-            📡 Mode Offline{queueCount > 0 ? ` • ${queueCount} laporan dalam antrean` : ''}
+            Mode Offline{queueCount > 0 ? ` - ${queueCount} laporan dalam antrean` : ''}
           </Text>
           {queueCount > 0 && (
             <View style={styles.queueBadge}>
               <Text style={styles.queueBadgeText}>{queueCount} Tertunda</Text>
             </View>
           )}
-        </View>
+        </Animated.View>
       )}
 
-      {/* 2. Status Sedang Menyinkronkan Antrean ke Server */}
-      {!isOffline && (isSyncing || queueCount > 0) && (
-        <View style={[styles.banner, styles.syncBanner]}>
-          <ActivityIndicator size="small" color="#0369a1" style={{ marginRight: 8 }} />
+      {showSyncBanner && (
+        <Animated.View
+          entering={FadeInUp.duration(220)}
+          exiting={FadeOutUp.duration(180)}
+          style={[styles.banner, styles.syncBanner]}
+        >
+          <ActivityIndicator size="small" color="#0369a1" style={styles.syncIndicator} />
           <Text style={styles.syncText}>
             Menyinkronkan {queueCount > 0 ? `${queueCount} laporan tertunda` : 'data'} ke server...
           </Text>
-        </View>
+        </Animated.View>
       )}
 
-      {/* 3. Status Izin GPS/Kamera Ditolak */}
       {permissionError && (
-        <View style={[styles.banner, styles.permissionBanner]}>
+        <Animated.View
+          entering={FadeInUp.duration(220)}
+          exiting={FadeOutUp.duration(180)}
+          style={[styles.banner, styles.permissionBanner]}
+        >
           <Text style={styles.permissionText} numberOfLines={2}>
-            ⚠️ {permissionError}
+            {permissionError}
           </Text>
           <TouchableOpacity
             onPress={() => Linking.openSettings()}
             style={styles.settingsBtn}
           >
-            <Text style={styles.settingsText}>Izin</Text>
+            <Text style={styles.settingsText}>Buka Pengaturan</Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       )}
     </View>
   );
 });
 
+StatusBanner.displayName = 'StatusBanner';
+
 const styles = StyleSheet.create({
   container: {
     marginTop: 8,
     gap: 6,
+  },
+  emptyContainer: {
+    marginTop: 0,
   },
   banner: {
     paddingVertical: 7,
@@ -95,6 +104,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#38bdf8',
     justifyContent: 'flex-start',
+  },
+  syncIndicator: {
+    marginRight: 8,
   },
   permissionBanner: {
     backgroundColor: '#fee2e2',

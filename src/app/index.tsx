@@ -4,6 +4,7 @@ import {
   View,
   Text,
   Platform,
+  Pressable,
   TouchableOpacity,
   ScrollView,
   useWindowDimensions,
@@ -11,6 +12,12 @@ import {
   UIManager,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 
 import { useReportStore } from '../store/useReportStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -47,6 +54,9 @@ const isWeb = Platform.OS === 'web';
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const isLandscape = width > height;
+  const isCompactLandscape = isLandscape && height < 520;
+  const isSplitWebLayout = isWeb && isLandscape && width >= 768;
 
   const {
     reports,
@@ -80,6 +90,34 @@ export default function HomeScreen() {
 
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(true);
   const [isListExpanded, setIsListExpanded] = useState(true);
+
+  const fabScale = useSharedValue(1);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(fabScale);
+    };
+  }, [fabScale]);
+
+  const fabAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: fabScale.value }],
+  }));
+
+  const handleFabPressIn = useCallback(() => {
+    fabScale.value = withSpring(0.92, {
+      damping: 15,
+      stiffness: 320,
+      mass: 0.6,
+    });
+  }, [fabScale]);
+
+  const handleFabPressOut = useCallback(() => {
+    fabScale.value = withSpring(1, {
+      damping: 14,
+      stiffness: 260,
+      mass: 0.6,
+    });
+  }, [fabScale]);
 
   const toggleHeader = useCallback(() => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -179,17 +217,64 @@ export default function HomeScreen() {
     ]
   );
 
-  const headerTopOffset = isWeb ? 16 : Math.max(insets.top + 8, 16);
+  const headerTopOffset = isWeb ? 16 : Math.max(insets.top + 6, 12);
+  const horizontalLeftOffset = Math.max(insets.left + 12, 16);
+  const horizontalRightOffset = Math.max(insets.right + 12, 16);
+  const nativeLandscapeHeaderMaxWidth = Math.min(
+    width - horizontalLeftOffset - horizontalRightOffset,
+    520
+  );
+  const fabBottomOffset = isWeb
+    ? 24
+    : Math.max(insets.bottom + (isLandscape ? 14 : 20), isLandscape ? 18 : 30);
+  const fabRightOffset = Math.max(insets.right + 16, 20);
+
+  const renderAnimatedFab = () => {
+    if (selectedReport) {
+      return null;
+    }
+
+    return (
+      <Animated.View
+        style={[
+          styles.fabContainer,
+          {
+            bottom: fabBottomOffset,
+            right: fabRightOffset,
+          },
+          fabAnimatedStyle,
+        ]}
+      >
+        <Pressable
+          style={[
+            styles.fabButton,
+            isCompactLandscape && styles.fabButtonCompact,
+          ]}
+          onPress={() => setIsModalVisible(true)}
+          onPressIn={handleFabPressIn}
+          onPressOut={handleFabPressOut}
+        >
+          <Text style={styles.fabIcon}>+</Text>
+          <Text style={styles.fabText}>Buat Laporan</Text>
+        </Pressable>
+      </Animated.View>
+    );
+  };
 
   if (!isHydrated || (isWeb && !isMounted)) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <View style={styles.skeletonScreen}>
           <MapHeaderSkeleton />
-          <View style={styles.skeletonListGroup}>
-            <ReportCardSkeleton />
-            <ReportCardSkeleton />
-            <ReportCardSkeleton />
+          <View
+            style={[
+              styles.skeletonListGroup,
+              isLandscape && styles.skeletonListLandscape,
+            ]}
+          >
+            <ReportCardSkeleton style={isLandscape ? styles.skeletonCardLandscape : undefined} />
+            <ReportCardSkeleton style={isLandscape ? styles.skeletonCardLandscape : undefined} />
+            <ReportCardSkeleton style={isLandscape ? styles.skeletonCardLandscape : undefined} />
           </View>
         </View>
       </SafeAreaView>
@@ -197,9 +282,17 @@ export default function HomeScreen() {
   }
 
   if (isWeb) {
-    const mapHeight = isListExpanded
-      ? Math.max(height * 0.52, 280)
-      : Math.max(height - 130, 420);
+    const headerReservedHeight = isHeaderExpanded
+      ? isCompactLandscape
+        ? 142
+        : 158
+      : 76;
+    const stackedMapHeight = isListExpanded
+      ? Math.max(height * (isLandscape ? 0.48 : 0.52), 240)
+      : Math.max(height - headerReservedHeight - 64, 340);
+    const splitSidePanelWidth = isListExpanded
+      ? Math.min(Math.round(width * 0.36), 400)
+      : 210;
 
     const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${
       currentLon - 0.02
@@ -209,11 +302,21 @@ export default function HomeScreen() {
 
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <View style={[styles.headerContainer, { top: headerTopOffset }]}>
+        <View
+          style={[
+            styles.headerContainer,
+            {
+              top: headerTopOffset,
+              left: horizontalLeftOffset,
+              right: horizontalRightOffset,
+              padding: isCompactLandscape ? 10 : 14,
+            },
+          ]}
+        >
           <View style={styles.headerTopRow}>
-            <View style={{ flex: 1 }}>
+            <View style={styles.headerTitleGroup}>
               <Text style={styles.headerTitle}>Civic Pulse (Web Preview)</Text>
-              {isHeaderExpanded && (
+              {isHeaderExpanded && !isCompactLandscape && (
                 <Text style={styles.headerSubtitle}>
                   Pantau & Laporkan Infrastruktur Kota
                 </Text>
@@ -246,20 +349,25 @@ export default function HomeScreen() {
         <View
           style={[
             styles.webContentWrapper,
-            { marginTop: isHeaderExpanded ? 155 : 75 },
+            isSplitWebLayout && styles.webContentSplit,
+            { marginTop: headerReservedHeight },
           ]}
         >
           <View
-            style={{
-              width: '100%',
-              height: mapHeight,
-              overflow: 'hidden',
-            }}
+            style={
+              isSplitWebLayout
+                ? styles.webMapSplitPane
+                : {
+                    width: '100%',
+                    height: stackedMapHeight,
+                    overflow: 'hidden',
+                  }
+            }
           >
             <iframe
               src={osmUrl}
-              width={width}
-              height={mapHeight}
+              width={isSplitWebLayout ? width - splitSidePanelWidth : width}
+              height={isSplitWebLayout ? height - headerReservedHeight : stackedMapHeight}
               style={{
                 width: '100%',
                 height: '100%',
@@ -273,7 +381,9 @@ export default function HomeScreen() {
           <View
             style={[
               styles.webListSection,
-              !isListExpanded && styles.webListCollapsed,
+              isSplitWebLayout
+                ? [styles.webListSplitPane, { width: splitSidePanelWidth }]
+                : !isListExpanded && styles.webListCollapsed,
             ]}
           >
             <TouchableOpacity
@@ -300,8 +410,10 @@ export default function HomeScreen() {
                     onPress={() => handleSelectReport(item)}
                     style={styles.webListItem}
                   >
-                    <View>
-                      <Text style={styles.webItemTitle}>{item.title}</Text>
+                    <View style={styles.webItemTextGroup}>
+                      <Text style={styles.webItemTitle} numberOfLines={1}>
+                        {item.title}
+                      </Text>
                       <Text style={styles.webItemSub}>
                         {item.category} - {item.timestamp}
                       </Text>
@@ -331,16 +443,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {!selectedReport && (
-          <TouchableOpacity
-            style={styles.fabButton}
-            activeOpacity={0.8}
-            onPress={() => setIsModalVisible(true)}
-          >
-            <Text style={styles.fabIcon}>+</Text>
-            <Text style={styles.fabText}>Buat Laporan</Text>
-          </TouchableOpacity>
-        )}
+        {renderAnimatedFab()}
 
         <ReportDetailCard
           report={selectedReport}
@@ -361,11 +464,22 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <View style={[styles.headerContainer, { top: headerTopOffset }]}>
+      <View
+        style={[
+          styles.headerContainer,
+          {
+            top: headerTopOffset,
+            left: horizontalLeftOffset,
+            right: isLandscape ? undefined : horizontalRightOffset,
+            width: isLandscape ? nativeLandscapeHeaderMaxWidth : undefined,
+            padding: isCompactLandscape ? 10 : 14,
+          },
+        ]}
+      >
         <View style={styles.headerTopRow}>
-          <View style={{ flex: 1 }}>
+          <View style={styles.headerTitleGroup}>
             <Text style={styles.headerTitle}>Civic Pulse</Text>
-            {isHeaderExpanded && (
+            {isHeaderExpanded && !isCompactLandscape && (
               <Text style={styles.headerSubtitle}>
                 Pantau & Laporkan Infrastruktur Kota
               </Text>
@@ -421,26 +535,19 @@ export default function HomeScreen() {
         <View
           style={[
             styles.nativeLocationSkeleton,
-            { bottom: Math.max(insets.bottom + 84, 96) },
+            {
+              left: horizontalLeftOffset,
+              right: isLandscape ? undefined : horizontalRightOffset,
+              width: isLandscape ? Math.min(width * 0.48, 380) : undefined,
+              bottom: Math.max(insets.bottom + (isLandscape ? 70 : 84), 84),
+            },
           ]}
         >
           <ReportCardSkeleton />
         </View>
       )}
 
-      {!selectedReport && (
-        <TouchableOpacity
-          style={[
-            styles.fabButton,
-            { bottom: Math.max(insets.bottom + 20, 30) },
-          ]}
-          activeOpacity={0.8}
-          onPress={() => setIsModalVisible(true)}
-        >
-          <Text style={styles.fabIcon}>+</Text>
-          <Text style={styles.fabText}>Buat Laporan</Text>
-        </TouchableOpacity>
-      )}
+      {renderAnimatedFab()}
 
       <ReportDetailCard
         report={selectedReport}
@@ -469,23 +576,25 @@ const styles = StyleSheet.create({
   skeletonListGroup: {
     gap: 12,
   },
+  skeletonListLandscape: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  skeletonCardLandscape: {
+    flexBasis: '48%',
+    flexGrow: 1,
+  },
   inlineSkeletonGap: {
     marginBottom: 10,
   },
   nativeLocationSkeleton: {
     position: 'absolute',
-    left: 16,
-    right: 16,
     zIndex: 15,
   },
   headerContainer: {
     position: 'absolute',
-    top: Platform.OS === 'web' ? 16 : 50,
-    left: 16,
-    right: 16,
     zIndex: 10,
     backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    padding: 14,
     borderRadius: 12,
     elevation: 4,
     shadowColor: '#000',
@@ -497,6 +606,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  headerTitleGroup: {
+    flex: 1,
   },
   headerTitle: {
     fontSize: 18,
@@ -524,12 +637,25 @@ const styles = StyleSheet.create({
   webContentWrapper: {
     flex: 1,
   },
+  webContentSplit: {
+    flexDirection: 'row',
+  },
+  webMapSplitPane: {
+    flex: 1,
+    height: '100%',
+    overflow: 'hidden',
+  },
   webListSection: {
     flex: 1,
     padding: 16,
     backgroundColor: '#ffffff',
     borderTopWidth: 1,
     borderColor: '#e2e8f0',
+  },
+  webListSplitPane: {
+    flex: 0,
+    borderTopWidth: 0,
+    borderLeftWidth: 1,
   },
   webListCollapsed: {
     flex: 0,
@@ -540,11 +666,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
+    gap: 8,
   },
   webListTitle: {
     fontWeight: 'bold',
     fontSize: 16,
     color: '#0f172a',
+    flexShrink: 1,
   },
   listToggleHint: {
     fontSize: 12,
@@ -564,6 +692,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
+  },
+  webItemTextGroup: {
+    flex: 1,
   },
   webItemTitle: {
     fontWeight: '600',
@@ -588,10 +720,11 @@ const styles = StyleSheet.create({
   bgRed: { backgroundColor: '#ef4444' },
   bgOrange: { backgroundColor: '#f59e0b' },
   bgGreen: { backgroundColor: '#10b981' },
-  fabButton: {
+  fabContainer: {
     position: 'absolute',
-    bottom: 30,
-    right: 20,
+    zIndex: 20,
+  },
+  fabButton: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#0284c7',
@@ -599,7 +732,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 30,
     elevation: 6,
-    zIndex: 20,
+    shadowColor: '#0284c7',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+  },
+  fabButtonCompact: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
   },
   fabIcon: {
     color: '#ffffff',
