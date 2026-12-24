@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -9,72 +9,154 @@ import {
 } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useNetworkStore } from '../store/useNetworkStore';
+import { useAuthStore } from '../store/useAuthStore';
+import { useReportStore } from '../store/useReportStore';
 
 interface StatusBannerProps {
   permissionError: string | null;
+  dataError?: string | null;
 }
 
-export const StatusBanner = React.memo(({ permissionError }: StatusBannerProps) => {
-  const isOnline = useNetworkStore((state) => state.isOnline);
-  const isSyncing = useNetworkStore((state) => state.isSyncing);
-  const queueCount = useNetworkStore((state) => state.pendingQueue.length);
+const ACTION_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
-  const isOffline = !isOnline;
-  const showSyncBanner = !isOffline && (isSyncing || queueCount > 0);
-  const hasVisibleBanner = isOffline || showSyncBanner || Boolean(permissionError);
+export const StatusBanner = React.memo(
+  ({ permissionError, dataError = null }: StatusBannerProps) => {
+    const isOnline = useNetworkStore((state) => state.isOnline);
+    const isSyncing = useNetworkStore((state) => state.isSyncing);
+    const queueCount = useNetworkStore((state) => state.pendingQueue.length);
+    const networkError = useNetworkStore((state) => state.lastError);
+    const networkSyncError = useNetworkStore((state) => state.lastSyncError);
+    const clearNetworkError = useNetworkStore((state) => state.clearError);
 
-  return (
-    <View style={hasVisibleBanner ? styles.container : styles.emptyContainer}>
-      {isOffline && (
-        <Animated.View
-          entering={FadeInUp.duration(220)}
-          exiting={FadeOutUp.duration(180)}
-          style={[styles.banner, styles.offlineBanner]}
-        >
-          <Text style={styles.bannerText}>
-            Mode Offline{queueCount > 0 ? ` - ${queueCount} laporan dalam antrean` : ''}
-          </Text>
-          {queueCount > 0 && (
-            <View style={styles.queueBadge}>
-              <Text style={styles.queueBadgeText}>{queueCount} Tertunda</Text>
-            </View>
-          )}
-        </Animated.View>
-      )}
+    const authError = useAuthStore((state) => state.lastError);
+    const clearAuthError = useAuthStore((state) => state.clearError);
 
-      {showSyncBanner && (
-        <Animated.View
-          entering={FadeInUp.duration(220)}
-          exiting={FadeOutUp.duration(180)}
-          style={[styles.banner, styles.syncBanner]}
-        >
-          <ActivityIndicator size="small" color="#0369a1" style={styles.syncIndicator} />
-          <Text style={styles.syncText}>
-            Menyinkronkan {queueCount > 0 ? `${queueCount} laporan tertunda` : 'data'} ke server...
-          </Text>
-        </Animated.View>
-      )}
+    const reportError = useReportStore((state) => state.lastError);
+    const clearReportError = useReportStore((state) => state.clearError);
 
-      {permissionError && (
-        <Animated.View
-          entering={FadeInUp.duration(220)}
-          exiting={FadeOutUp.duration(180)}
-          style={[styles.banner, styles.permissionBanner]}
-        >
-          <Text style={styles.permissionText} numberOfLines={2}>
-            {permissionError}
-          </Text>
-          <TouchableOpacity
-            onPress={() => Linking.openSettings()}
-            style={styles.settingsBtn}
+    const isOffline = !isOnline;
+    const showSyncBanner = !isOffline && (isSyncing || queueCount > 0);
+    const activeError = useMemo(
+      () =>
+        dataError ??
+        networkSyncError ??
+        networkError ??
+        authError ??
+        reportError ??
+        null,
+      [authError, dataError, networkError, networkSyncError, reportError]
+    );
+    const hasStoreError = Boolean(
+      networkSyncError || networkError || authError || reportError
+    );
+
+    const hasVisibleBanner =
+      isOffline || showSyncBanner || Boolean(permissionError) || Boolean(activeError);
+
+    const handleOpenSettings = useCallback(() => {
+      void Linking.openSettings().catch((error: unknown) => {
+        console.error('Gagal membuka pengaturan perangkat:', error);
+      });
+    }, []);
+
+    const handleDismissError = useCallback(() => {
+      clearNetworkError();
+      clearAuthError();
+      clearReportError();
+    }, [clearAuthError, clearNetworkError, clearReportError]);
+
+    const containerStyle = useMemo(
+      () => (hasVisibleBanner ? styles.container : styles.emptyContainer),
+      [hasVisibleBanner]
+    );
+
+    return (
+      <View style={containerStyle}>
+        {isOffline && (
+          <Animated.View
+            entering={FadeInUp.duration(220)}
+            exiting={FadeOutUp.duration(180)}
+            style={[styles.banner, styles.offlineBanner]}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
           >
-            <Text style={styles.settingsText}>Buka Pengaturan</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      )}
-    </View>
-  );
-});
+            <Text style={styles.bannerText}>
+              Mode Offline{queueCount > 0 ? ` - ${queueCount} laporan dalam antrean` : ''}
+            </Text>
+            {queueCount > 0 && (
+              <View style={styles.queueBadge}>
+                <Text style={styles.queueBadgeText}>{queueCount} Tertunda</Text>
+              </View>
+            )}
+          </Animated.View>
+        )}
+
+        {showSyncBanner && (
+          <Animated.View
+            entering={FadeInUp.duration(220)}
+            exiting={FadeOutUp.duration(180)}
+            style={[styles.banner, styles.syncBanner]}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
+            <ActivityIndicator size="small" color="#0369a1" style={styles.syncIndicator} />
+            <Text style={styles.syncText}>
+              Menyinkronkan {queueCount > 0 ? `${queueCount} laporan tertunda` : 'data'} ke server...
+            </Text>
+          </Animated.View>
+        )}
+
+        {activeError && (
+          <Animated.View
+            entering={FadeInUp.duration(220)}
+            exiting={FadeOutUp.duration(180)}
+            style={[styles.banner, styles.errorBanner]}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
+            <Text style={styles.permissionText} numberOfLines={2}>
+              {activeError}
+            </Text>
+            {hasStoreError && (
+              <TouchableOpacity
+                onPress={handleDismissError}
+                style={styles.dismissBtn}
+                hitSlop={ACTION_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup pesan kesalahan"
+              >
+                <Text style={styles.dismissText}>Tutup</Text>
+              </TouchableOpacity>
+            )}
+          </Animated.View>
+        )}
+
+        {permissionError && (
+          <Animated.View
+            entering={FadeInUp.duration(220)}
+            exiting={FadeOutUp.duration(180)}
+            style={[styles.banner, styles.permissionBanner]}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
+            <Text style={styles.permissionText} numberOfLines={2}>
+              {permissionError}
+            </Text>
+            <TouchableOpacity
+              onPress={handleOpenSettings}
+              style={styles.settingsBtn}
+              hitSlop={ACTION_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Buka pengaturan izin perangkat"
+            >
+              <Text style={styles.settingsText}>Buka Pengaturan</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        )}
+      </View>
+    );
+  }
+);
 
 StatusBanner.displayName = 'StatusBanner';
 
@@ -104,6 +186,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#38bdf8',
     justifyContent: 'flex-start',
+  },
+  errorBanner: {
+    backgroundColor: '#fff1f2',
+    borderWidth: 1,
+    borderColor: '#fb7185',
   },
   syncIndicator: {
     marginRight: 8,
@@ -141,6 +228,18 @@ const styles = StyleSheet.create({
   queueBadgeText: {
     color: '#ffffff',
     fontSize: 10,
+    fontWeight: 'bold',
+  },
+  dismissBtn: {
+    backgroundColor: '#e11d48',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginLeft: 8,
+  },
+  dismissText: {
+    color: '#ffffff',
+    fontSize: 11,
     fontWeight: 'bold',
   },
   settingsBtn: {

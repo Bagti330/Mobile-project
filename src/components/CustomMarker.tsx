@@ -1,46 +1,76 @@
-import React from 'react';
+import React, { useCallback, useMemo, type ComponentType, type ReactNode } from 'react';
 import { Platform, View, Text, StyleSheet } from 'react-native';
-import { ReportItem } from '../types/report';
+import type { ReportItem, SeverityLevel } from '../types/report';
+
+interface NativeMarkerProps {
+  coordinate: {
+    latitude: number;
+    longitude: number;
+  };
+  onPress?: () => void;
+  tracksViewChanges?: boolean;
+  children?: ReactNode;
+}
 
 interface CustomMarkerProps {
   report: ReportItem;
   onSelect: (report: ReportItem) => void;
 }
 
+const NativeMarker: ComponentType<NativeMarkerProps> | null =
+  Platform.OS === 'web'
+    ? null
+    : (require('react-native-maps') as { Marker: ComponentType<NativeMarkerProps> }).Marker;
+
+const getMarkerColor = (severity: SeverityLevel): string => {
+  if (severity === 'Tinggi') {
+    return '#ef4444';
+  }
+  if (severity === 'Sedang') {
+    return '#f59e0b';
+  }
+  return '#10b981';
+};
+
 const CustomMarkerComponent = ({ report, onSelect }: CustomMarkerProps) => {
-  if (Platform.OS === 'web') return null;
+  const handlePress = useCallback(() => {
+    onSelect(report);
+  }, [onSelect, report]);
 
-  const { Marker } = require('react-native-maps');
+  const badgeStyle = useMemo(
+    () => [styles.badge, { backgroundColor: getMarkerColor(report.severity) }],
+    [report.severity]
+  );
 
-  const markerColor =
-    report.severity === 'Tinggi'
-      ? '#ef4444'
-      : report.severity === 'Sedang'
-      ? '#f59e0b'
-      : '#10b981';
+  if (!NativeMarker) {
+    return null;
+  }
 
   return (
-    <Marker
+    <NativeMarker
       coordinate={report.coordinate}
-      onPress={() => onSelect(report)}
-      tracksViewChanges={false} // Kunci utama optimasi 60 FPS di react-native-maps
+      onPress={handlePress}
+      tracksViewChanges={false}
     >
-      <View style={[styles.badge, { backgroundColor: markerColor }]}>
+      <View style={badgeStyle}>
         <Text style={styles.badgeText}>!</Text>
       </View>
-    </Marker>
+    </NativeMarker>
   );
 };
 
-// Hanya render ulang jika ID, tingkat bahaya, atau koordinat berubah
 export const CustomMarker = React.memo(
   CustomMarkerComponent,
   (prevProps, nextProps) =>
     prevProps.report.id === nextProps.report.id &&
     prevProps.report.severity === nextProps.report.severity &&
+    prevProps.report.title === nextProps.report.title &&
     prevProps.report.coordinate.latitude === nextProps.report.coordinate.latitude &&
-    prevProps.report.coordinate.longitude === nextProps.report.coordinate.longitude
+    prevProps.report.coordinate.longitude === nextProps.report.coordinate.longitude &&
+    prevProps.onSelect === nextProps.onSelect
 );
+
+CustomMarker.displayName = 'CustomMarker';
 
 const styles = StyleSheet.create({
   badge: {

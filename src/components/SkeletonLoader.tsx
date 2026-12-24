@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -22,67 +22,76 @@ export interface SkeletonBoxProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export const SkeletonBox = ({
-  width = '100%',
-  height,
-  borderRadius = 8,
-  style,
-}: SkeletonBoxProps) => {
-  const opacity = useSharedValue(0.4);
+export const SkeletonBox = React.memo(
+  ({
+    width = '100%',
+    height,
+    borderRadius = 8,
+    style,
+  }: SkeletonBoxProps) => {
+    const opacity = useSharedValue(0.4);
 
-  useEffect(() => {
-    opacity.value = withRepeat(
-      withTiming(0.95, {
-        duration: 850,
-        easing: Easing.inOut(Easing.ease),
+    useEffect(() => {
+      opacity.value = withRepeat(
+        withTiming(0.95, {
+          duration: 850,
+          easing: Easing.inOut(Easing.ease),
+        }),
+        -1,
+        true
+      );
+
+      return () => {
+        cancelAnimation(opacity);
+      };
+    }, [opacity]);
+
+    const animatedStyle = useAnimatedStyle(() => ({
+      opacity: opacity.value,
+    }));
+
+    const dimensionStyle = useMemo<ViewStyle>(
+      () => ({
+        width,
+        height,
+        borderRadius,
       }),
-      -1,
-      true
+      [borderRadius, height, width]
     );
 
-    return () => {
-      cancelAnimation(opacity);
-    };
-  }, [opacity]);
+    return (
+      <Animated.View
+        style={[
+          styles.skeletonBase,
+          dimensionStyle,
+          animatedStyle,
+          style,
+        ]}
+      />
+    );
+  }
+);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-  }));
-
-  return (
-    <Animated.View
-      style={[
-        styles.skeletonBase,
-        {
-          width,
-          height,
-          borderRadius,
-        },
-        animatedStyle,
-        style,
-      ]}
-    />
-  );
-};
+SkeletonBox.displayName = 'SkeletonBox';
 
 export interface SkeletonPresetProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export const MapHeaderSkeleton = ({ style }: SkeletonPresetProps) => {
+export const MapHeaderSkeleton = React.memo(({ style }: SkeletonPresetProps) => {
   return (
     <View style={[styles.headerCard, style]}>
       <View style={styles.headerTopRow}>
         <View style={styles.headerTextGroup}>
-          <SkeletonBox width="52%" height={20} borderRadius={6} />
+          <SkeletonBox width="48%" height={20} borderRadius={6} />
           <SkeletonBox
-            width="76%"
+            width="72%"
             height={12}
             borderRadius={6}
             style={styles.subtitleGap}
           />
         </View>
-        <SkeletonBox width={88} height={30} borderRadius={8} />
+        <SkeletonBox width={92} height={30} borderRadius={10} />
       </View>
 
       <SkeletonBox
@@ -93,38 +102,36 @@ export const MapHeaderSkeleton = ({ style }: SkeletonPresetProps) => {
       />
 
       <View style={styles.chipRow}>
-        <SkeletonBox width={68} height={26} borderRadius={13} />
-        <SkeletonBox width={96} height={26} borderRadius={13} />
-        <SkeletonBox width={112} height={26} borderRadius={13} />
+        <SkeletonBox width={70} height={28} borderRadius={14} />
+        <SkeletonBox width={104} height={28} borderRadius={14} />
+        <SkeletonBox width={118} height={28} borderRadius={14} />
       </View>
     </View>
   );
-};
+});
 
-export const ReportCardSkeleton = ({ style }: SkeletonPresetProps) => {
+MapHeaderSkeleton.displayName = 'MapHeaderSkeleton';
+
+export const ReportCardSkeleton = React.memo(({ style }: SkeletonPresetProps) => {
   return (
     <View style={[styles.reportCard, style]}>
       <View style={styles.reportCardHeader}>
         <View style={styles.reportCardTextGroup}>
-          <SkeletonBox width="70%" height={16} borderRadius={6} />
+          <SkeletonBox width="72%" height={15} borderRadius={6} />
           <SkeletonBox
-            width="48%"
+            width="52%"
             height={12}
             borderRadius={6}
             style={styles.metaGap}
           />
         </View>
-        <SkeletonBox width={64} height={22} borderRadius={11} />
+        <SkeletonBox width={58} height={22} borderRadius={12} />
       </View>
-      <SkeletonBox
-        width="92%"
-        height={12}
-        borderRadius={6}
-        style={styles.descGap}
-      />
     </View>
   );
-};
+});
+
+ReportCardSkeleton.displayName = 'ReportCardSkeleton';
 
 const styles = StyleSheet.create({
   skeletonBase: {
@@ -132,15 +139,17 @@ const styles = StyleSheet.create({
   },
   headerCard: {
     backgroundColor: '#ffffff',
-    padding: 14,
-    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    minHeight: 138,
     elevation: 3,
-    shadowColor: '#000',
+    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -152,37 +161,37 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   subtitleGap: {
-    marginTop: 8,
+    marginTop: 6,
   },
   searchGap: {
-    marginTop: 12,
+    marginTop: 10,
   },
   chipRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 10,
+    gap: 6,
+    marginTop: 8,
   },
   reportCard: {
-    backgroundColor: '#ffffff',
-    padding: 14,
+    backgroundColor: '#f8fafc',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    minHeight: 62,
+    justifyContent: 'center',
   },
   reportCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
   reportCardTextGroup: {
     flex: 1,
   },
   metaGap: {
     marginTop: 6,
-  },
-  descGap: {
-    marginTop: 10,
   },
 });

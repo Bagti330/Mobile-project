@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -9,15 +9,23 @@ import {
 } from 'react-native';
 import { ReportCategory } from '../types/report';
 
+type CategoryOption = ReportCategory | 'Semua';
+
 interface SearchFilterBarProps {
   searchQuery: string;
   onSearchChange: (text: string) => void;
-  selectedCategory: ReportCategory | 'Semua';
-  onSelectCategory: (category: ReportCategory | 'Semua') => void;
+  selectedCategory: CategoryOption;
+  onSelectCategory: (category: CategoryOption) => void;
   horizontal?: boolean;
 }
 
-const CATEGORIES: (ReportCategory | 'Semua')[] = [
+interface CategoryChipProps {
+  category: CategoryOption;
+  isActive: boolean;
+  onSelect: (category: CategoryOption) => void;
+}
+
+const CATEGORIES: readonly CategoryOption[] = [
   'Semua',
   'Bencana Alam',
   'Infrastruktur Rusak',
@@ -27,6 +35,42 @@ const CATEGORIES: (ReportCategory | 'Semua')[] = [
 const CLEAR_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
 
+const CategoryChip = React.memo(
+  ({ category, isActive, onSelect }: CategoryChipProps) => {
+    const handlePress = useCallback(() => {
+      onSelect(category);
+    }, [category, onSelect]);
+
+    const chipStyle = useMemo(
+      () => [styles.chip, isActive && styles.chipActive],
+      [isActive]
+    );
+
+    const textStyle = useMemo(
+      () => [styles.chipText, isActive && styles.chipTextActive],
+      [isActive]
+    );
+
+    const accessibilityState = useMemo(() => ({ selected: isActive }), [isActive]);
+
+    return (
+      <TouchableOpacity
+        onPress={handlePress}
+        style={chipStyle}
+        activeOpacity={0.75}
+        hitSlop={CHIP_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={`Filter kategori ${category}`}
+        accessibilityState={accessibilityState}
+      >
+        <Text style={textStyle}>{category}</Text>
+      </TouchableOpacity>
+    );
+  }
+);
+
+CategoryChip.displayName = 'CategoryChip';
+
 export const SearchFilterBar = React.memo(
   ({
     searchQuery,
@@ -35,9 +79,23 @@ export const SearchFilterBar = React.memo(
     onSelectCategory,
     horizontal = false,
   }: SearchFilterBarProps) => {
+    const handleClearSearch = useCallback(() => {
+      onSearchChange('');
+    }, [onSearchChange]);
+
+    const containerStyle = useMemo(
+      () => [styles.container, horizontal && styles.containerHorizontal],
+      [horizontal]
+    );
+
+    const searchBoxStyle = useMemo(
+      () => [styles.searchBox, horizontal && styles.searchBoxHorizontal],
+      [horizontal]
+    );
+
     return (
-      <View style={[styles.container, horizontal && styles.containerHorizontal]}>
-        <View style={[styles.searchBox, horizontal && styles.searchBoxHorizontal]}>
+      <View style={containerStyle}>
+        <View style={searchBoxStyle}>
           <TextInput
             style={styles.input}
             placeholder="Cari lokasi atau judul laporan..."
@@ -50,7 +108,7 @@ export const SearchFilterBar = React.memo(
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity
-              onPress={() => onSearchChange('')}
+              onPress={handleClearSearch}
               style={styles.clearBtn}
               hitSlop={CLEAR_HIT_SLOP}
               accessibilityRole="button"
@@ -67,25 +125,14 @@ export const SearchFilterBar = React.memo(
           style={horizontal ? styles.filterScrollHorizontal : undefined}
           contentContainerStyle={styles.filterRow}
         >
-          {CATEGORIES.map((cat) => {
-            const isActive = selectedCategory === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                onPress={() => onSelectCategory(cat)}
-                style={[styles.chip, isActive && styles.chipActive]}
-                activeOpacity={0.75}
-                hitSlop={CHIP_HIT_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel={`Filter kategori ${cat}`}
-                accessibilityState={{ selected: isActive }}
-              >
-                <Text style={[styles.chipText, isActive && styles.chipTextActive]}>
-                  {cat}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+          {CATEGORIES.map((cat) => (
+            <CategoryChip
+              key={cat}
+              category={cat}
+              isActive={selectedCategory === cat}
+              onSelect={onSelectCategory}
+            />
+          ))}
         </ScrollView>
       </View>
     );

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -12,6 +12,7 @@ import {
   Image,
   Alert,
   useWindowDimensions,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -43,9 +44,64 @@ interface AddReportModalProps {
   ) => void;
 }
 
+interface OptionChipProps<T extends string> {
+  value: T;
+  isSelected: boolean;
+  activeStyle: ViewStyle;
+  accessibilityLabel: string;
+  onSelect: (value: T) => void;
+}
+
+const REPORT_CATEGORIES: readonly ReportCategory[] = [
+  'Bencana Alam',
+  'Infrastruktur Rusak',
+  'Fasilitas Publik',
+];
+
+const SEVERITY_LEVELS: readonly SeverityLevel[] = ['Tinggi', 'Sedang', 'Rendah'];
+
 const CLOSE_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
 const BUTTON_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
+
+const OptionChipInner = <T extends string>({
+  value,
+  isSelected,
+  activeStyle,
+  accessibilityLabel,
+  onSelect,
+}: OptionChipProps<T>) => {
+  const handlePress = useCallback(() => {
+    onSelect(value);
+  }, [onSelect, value]);
+
+  const chipStyle = useMemo(
+    () => [styles.chip, isSelected && activeStyle],
+    [activeStyle, isSelected]
+  );
+
+  const labelStyle = useMemo(
+    () => [styles.chipText, isSelected && styles.textWhite],
+    [isSelected]
+  );
+
+  const accessibilityState = useMemo(() => ({ selected: isSelected }), [isSelected]);
+
+  return (
+    <TouchableOpacity
+      style={chipStyle}
+      onPress={handlePress}
+      hitSlop={CHIP_HIT_SLOP}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
+    >
+      <Text style={labelStyle}>{value}</Text>
+    </TouchableOpacity>
+  );
+};
+
+const OptionChip = React.memo(OptionChipInner) as typeof OptionChipInner;
 
 const saveEvidencePhoto = async (
   sourceUri: string
@@ -80,452 +136,443 @@ const saveEvidencePhoto = async (
   return destination;
 };
 
-export const AddReportModal = ({
-  visible,
-  onClose,
-  onSubmit,
-}: AddReportModalProps) => {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const isLandscape = width > height;
-  const isWideScreen = width >= 640;
-  const isCenteredDialog = isLandscape || isWideScreen;
+const getSeverityActiveStyle = (severity: SeverityLevel): ViewStyle => {
+  if (severity === 'Tinggi') {
+    return styles.bgRed;
+  }
+  if (severity === 'Sedang') {
+    return styles.bgOrange;
+  }
+  return styles.chipActive;
+};
 
-  const [nik, setNik] = useState('');
-  const [title, setTitle] = useState('');
-  const [category, setCategory] =
-    useState<ReportCategory>('Bencana Alam');
-  const [severity, setSeverity] =
-    useState<SeverityLevel>('Sedang');
-  const [description, setDescription] = useState('');
-  const [photoUri, setPhotoUri] = useState<string | undefined>();
-  const [isSaving, setIsSaving] = useState(false);
+export const AddReportModal = React.memo(
+  ({
+    visible,
+    onClose,
+    onSubmit,
+  }: AddReportModalProps) => {
+    const { width, height } = useWindowDimensions();
+    const insets = useSafeAreaInsets();
+    const isLandscape = width > height;
+    const isWideScreen = width >= 640;
+    const isCenteredDialog = isLandscape || isWideScreen;
 
-  const modalOpacity = useSharedValue(0);
-  const modalScale = useSharedValue(0.92);
-  const modalTranslateY = useSharedValue(24);
+    const [nik, setNik] = useState('');
+    const [title, setTitle] = useState('');
+    const [category, setCategory] =
+      useState<ReportCategory>('Bencana Alam');
+    const [severity, setSeverity] =
+      useState<SeverityLevel>('Sedang');
+    const [description, setDescription] = useState('');
+    const [photoUri, setPhotoUri] = useState<string | undefined>();
+    const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => {
-    if (visible) {
-      modalOpacity.value = 0;
-      modalScale.value = 0.92;
-      modalTranslateY.value = 24;
+    const modalOpacity = useSharedValue(0);
+    const modalScale = useSharedValue(0.92);
+    const modalTranslateY = useSharedValue(24);
 
-      modalOpacity.value = withTiming(1, {
-        duration: 220,
-        easing: Easing.out(Easing.cubic),
-      });
-      modalScale.value = withSpring(1, {
-        damping: 18,
-        stiffness: 240,
-        mass: 0.8,
-      });
-      modalTranslateY.value = withSpring(0, {
-        damping: 20,
-        stiffness: 240,
-        mass: 0.8,
-      });
-    } else {
-      modalOpacity.value = 0;
-      modalScale.value = 0.92;
-      modalTranslateY.value = 24;
-    }
+    useEffect(() => {
+      if (visible) {
+        modalOpacity.value = 0;
+        modalScale.value = 0.92;
+        modalTranslateY.value = 24;
 
-    return () => {
-      cancelAnimation(modalOpacity);
-      cancelAnimation(modalScale);
-      cancelAnimation(modalTranslateY);
-    };
-  }, [visible, modalOpacity, modalScale, modalTranslateY]);
-
-  const modalAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: modalOpacity.value,
-    transform: [
-      { translateY: modalTranslateY.value },
-      { scale: modalScale.value },
-    ],
-  }));
-
-  const horizontalSafePadding = Math.max(insets.left + insets.right, 32);
-  const responsiveModalWidth = isCenteredDialog
-    ? Math.min(width - horizontalSafePadding, 620)
-    : width;
-  const responsiveMaxHeight = Math.round(height * (isLandscape ? 0.88 : 0.9));
-  const responsivePaddingHorizontal = isLandscape ? 18 : isWideScreen ? 24 : 20;
-  const responsivePaddingTop = isLandscape ? 14 : 20;
-  const responsivePaddingBottom = isCenteredDialog
-    ? isLandscape
-      ? 14
-      : 20
-    : Math.max(insets.bottom, 20);
-
-  const handlePickImage = async (useCamera: boolean) => {
-    try {
-      if (useCamera) {
-        const permission =
-          await ImagePicker.requestCameraPermissionsAsync();
-
-        if (!permission.granted) {
-          Alert.alert(
-            'Izin Ditolak',
-            'Aplikasi memerlukan izin kamera untuk mengambil foto bukti laporan.'
-          );
-
-          return;
-        }
+        modalOpacity.value = withTiming(1, {
+          duration: 220,
+          easing: Easing.out(Easing.cubic),
+        });
+        modalScale.value = withSpring(1, {
+          damping: 18,
+          stiffness: 240,
+          mass: 0.8,
+        });
+        modalTranslateY.value = withSpring(0, {
+          damping: 20,
+          stiffness: 240,
+          mass: 0.8,
+        });
+      } else {
+        modalOpacity.value = 0;
+        modalScale.value = 0.92;
+        modalTranslateY.value = 24;
       }
 
-      const result = useCamera
-        ? await ImagePicker.launchCameraAsync({
-            allowsEditing: true,
-            aspect: [4, 3],
-            quality: 0.7,
-          })
-        : await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [4, 3],
-            quality: 0.7,
-          });
+      return () => {
+        cancelAnimation(modalOpacity);
+        cancelAnimation(modalScale);
+        cancelAnimation(modalTranslateY);
+      };
+    }, [visible, modalOpacity, modalScale, modalTranslateY]);
 
-      if (result.canceled || !result.assets?.length) {
+    const modalAnimatedStyle = useAnimatedStyle(() => ({
+      opacity: modalOpacity.value,
+      transform: [
+        { translateY: modalTranslateY.value },
+        { scale: modalScale.value },
+      ],
+    }));
+
+    const overlayStyle = useMemo(
+      () => [styles.modalOverlay, isCenteredDialog && styles.modalOverlayCentered],
+      [isCenteredDialog]
+    );
+
+    const modalCardDimensions = useMemo<ViewStyle>(() => {
+      const horizontalSafePadding = Math.max(insets.left + insets.right, 32);
+      return {
+        width: isCenteredDialog
+          ? Math.min(width - horizontalSafePadding, 620)
+          : width,
+        maxHeight: Math.round(height * (isLandscape ? 0.88 : 0.9)),
+        paddingHorizontal: isLandscape ? 18 : isWideScreen ? 24 : 20,
+        paddingTop: isLandscape ? 14 : 20,
+        paddingBottom: isCenteredDialog
+          ? isLandscape
+            ? 14
+            : 20
+          : Math.max(insets.bottom, 20),
+      };
+    }, [height, insets.bottom, insets.left, insets.right, isCenteredDialog, isLandscape, isWideScreen, width]);
+
+    const previewImageStyle = useMemo(
+      () => [styles.previewImage, { height: isLandscape ? 120 : 160 }],
+      [isLandscape]
+    );
+
+    const textAreaStyle = useMemo(
+      () => [styles.input, styles.textArea, { height: isLandscape ? 70 : 85 }],
+      [isLandscape]
+    );
+
+    const submitButtonStyle = useMemo(
+      () => [styles.submitButton, isSaving && styles.disabledButton],
+      [isSaving]
+    );
+
+    const savingAccessibilityState = useMemo(
+      () => ({ disabled: isSaving, busy: isSaving }),
+      [isSaving]
+    );
+
+    const handlePickImage = useCallback(async (useCamera: boolean) => {
+      try {
+        if (useCamera) {
+          const permission =
+            await ImagePicker.requestCameraPermissionsAsync();
+
+          if (!permission.granted) {
+            Alert.alert(
+              'Izin Ditolak',
+              'Aplikasi memerlukan izin kamera untuk mengambil foto bukti laporan.'
+            );
+
+            return;
+          }
+        }
+
+        const result = useCamera
+          ? await ImagePicker.launchCameraAsync({
+              allowsEditing: true,
+              aspect: [4, 3],
+              quality: 0.7,
+            })
+          : await ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ImagePicker.MediaTypeOptions.Images,
+              allowsEditing: true,
+              aspect: [4, 3],
+              quality: 0.7,
+            });
+
+        if (result.canceled || !result.assets?.length) {
+          return;
+        }
+
+        setIsSaving(true);
+
+        const savedUri = await saveEvidencePhoto(
+          result.assets[0].uri
+        );
+
+        setPhotoUri(savedUri);
+
+        if (Platform.OS !== 'web') {
+          Alert.alert(
+            'Berhasil',
+            'Foto bukti berhasil disimpan di penyimpanan aplikasi.'
+          );
+        }
+      } catch (error: unknown) {
+        console.error('Photo error:', error);
+
+        Alert.alert(
+          'Gagal',
+          'Foto tidak dapat diambil atau disimpan.'
+        );
+      } finally {
+        setIsSaving(false);
+      }
+    }, []);
+
+    const handlePickCamera = useCallback(() => {
+      void handlePickImage(true);
+    }, [handlePickImage]);
+
+    const handlePickGallery = useCallback(() => {
+      void handlePickImage(false);
+    }, [handlePickImage]);
+
+    const handleRemovePhoto = useCallback(() => {
+      setPhotoUri(undefined);
+    }, []);
+
+    const handleSubmit = useCallback(() => {
+      if (!/^\d{16}$/.test(nik.trim())) {
+        Alert.alert(
+          'Validasi NIK',
+          'Mohon masukkan 16 digit NIK yang valid.'
+        );
+
         return;
       }
 
-      setIsSaving(true);
-
-      const savedUri = await saveEvidencePhoto(
-        result.assets[0].uri
-      );
-
-      setPhotoUri(savedUri);
-
-      if (Platform.OS !== 'web') {
+      if (!title.trim() || !description.trim()) {
         Alert.alert(
-          'Berhasil',
-          'Foto bukti berhasil disimpan di penyimpanan aplikasi.'
+          'Form Belum Lengkap',
+          'Mohon isi judul dan deskripsi laporan.'
         );
+
+        return;
       }
-    } catch (error) {
-      console.error('Photo error:', error);
 
-      Alert.alert(
-        'Gagal',
-        'Foto tidak dapat diambil atau disimpan.'
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleSubmit = () => {
-    if (!/^\d{16}$/.test(nik.trim())) {
-      Alert.alert(
-        'Validasi NIK',
-        'Mohon masukkan 16 digit NIK yang valid.'
+      onSubmit(
+        title.trim(),
+        category,
+        severity,
+        description.trim(),
+        nik.trim(),
+        photoUri
       );
 
-      return;
-    }
+      setNik('');
+      setTitle('');
+      setCategory('Bencana Alam');
+      setSeverity('Sedang');
+      setDescription('');
+      setPhotoUri(undefined);
 
-    if (!title.trim() || !description.trim()) {
-      Alert.alert(
-        'Form Belum Lengkap',
-        'Mohon isi judul dan deskripsi laporan.'
-      );
+      onClose();
+    }, [category, description, nik, onClose, onSubmit, photoUri, severity, title]);
 
-      return;
-    }
-
-    onSubmit(
-      title.trim(),
-      category,
-      severity,
-      description.trim(),
-      nik.trim(),
-      photoUri
-    );
-
-    setNik('');
-    setTitle('');
-    setCategory('Bencana Alam');
-    setSeverity('Sedang');
-    setDescription('');
-    setPhotoUri(undefined);
-
-    onClose();
-  };
-
-  return (
-    <Modal
-      visible={visible}
-      animationType="none"
-      transparent={true}
-      onRequestClose={onClose}
-    >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
-        style={[
-          styles.modalOverlay,
-          isCenteredDialog && styles.modalOverlayCentered,
-        ]}
+    return (
+      <Modal
+        visible={visible}
+        animationType="none"
+        transparent={true}
+        onRequestClose={onClose}
       >
-        <Animated.View
-          style={[
-            styles.modalContent,
-            isCenteredDialog && styles.modalContentCentered,
-            {
-              width: responsiveModalWidth,
-              maxHeight: responsiveMaxHeight,
-              paddingHorizontal: responsivePaddingHorizontal,
-              paddingTop: responsivePaddingTop,
-              paddingBottom: responsivePaddingBottom,
-            },
-            modalAnimatedStyle,
-          ]}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
+          style={overlayStyle}
         >
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>
-              Buat Laporan Baru
-            </Text>
-
-            <TouchableOpacity
-              onPress={onClose}
-              hitSlop={CLOSE_HIT_SLOP}
-              accessibilityRole="button"
-              accessibilityLabel="Tutup formulir buat laporan"
-            >
-              <Text style={styles.closeIcon}>X</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.scrollContent}
+          <Animated.View
+            style={[
+              styles.modalContent,
+              isCenteredDialog && styles.modalContentCentered,
+              modalCardDimensions,
+              modalAnimatedStyle,
+            ]}
           >
-            <View style={isLandscape ? styles.landscapeInputRow : undefined}>
-              <View style={isLandscape ? styles.landscapeFieldColumn : undefined}>
-                <Text style={styles.label}>
-                  NIK Pelapor (Terenkripsi Aman)
-                </Text>
-
-                <TextInput
-                  style={styles.input}
-                  placeholder="Masukkan 16 digit NIK Anda"
-                  keyboardType="numeric"
-                  maxLength={16}
-                  value={nik}
-                  onChangeText={setNik}
-                  accessibilityLabel="Input 16 digit NIK pelapor"
-                />
-              </View>
-
-              <View style={isLandscape ? styles.landscapeFieldColumn : undefined}>
-                <Text style={styles.label}>
-                  Judul Laporan
-                </Text>
-
-                <TextInput
-                  style={styles.input}
-                  placeholder="Contoh: Pohon Tumbang di Jl. Melati"
-                  value={title}
-                  onChangeText={setTitle}
-                  accessibilityLabel="Input judul laporan"
-                />
-              </View>
-            </View>
-
-            <Text style={styles.label}>
-              Kategori
-            </Text>
-
-            <View style={styles.chipRow}>
-              {(
-                [
-                  'Bencana Alam',
-                  'Infrastruktur Rusak',
-                  'Fasilitas Publik',
-                ] as ReportCategory[]
-              ).map((cat) => {
-                const isSelected = category === cat;
-                return (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[
-                      styles.chip,
-                      isSelected && styles.chipActive,
-                    ]}
-                    onPress={() => setCategory(cat)}
-                    hitSlop={CHIP_HIT_SLOP}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Pilih kategori ${cat}`}
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        isSelected && styles.chipTextActive,
-                      ]}
-                    >
-                      {cat}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <Text style={styles.label}>
-              Tingkat Bahaya
-            </Text>
-
-            <View style={styles.chipRow}>
-              {(
-                ['Tinggi', 'Sedang', 'Rendah'] as SeverityLevel[]
-              ).map((sev) => {
-                const isSelected = severity === sev;
-                return (
-                  <TouchableOpacity
-                    key={sev}
-                    style={[
-                      styles.chip,
-                      isSelected &&
-                        (sev === 'Tinggi'
-                          ? styles.bgRed
-                          : sev === 'Sedang'
-                          ? styles.bgOrange
-                          : styles.chipActive),
-                    ]}
-                    onPress={() => setSeverity(sev)}
-                    hitSlop={CHIP_HIT_SLOP}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Pilih tingkat bahaya ${sev}`}
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        isSelected && styles.textWhite,
-                      ]}
-                    >
-                      {sev}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <Text style={styles.label}>
-              Foto Bukti Kejadian
-            </Text>
-
-            <View style={styles.photoActionRow}>
-              <TouchableOpacity
-                style={styles.photoBtn}
-                onPress={() => handlePickImage(true)}
-                disabled={isSaving}
-                hitSlop={BUTTON_HIT_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel="Ambil foto bukti menggunakan kamera"
-                accessibilityState={{ disabled: isSaving, busy: isSaving }}
-              >
-                <Text style={styles.photoBtnText}>
-                  Ambil Foto
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.photoBtn}
-                onPress={() => handlePickImage(false)}
-                disabled={isSaving}
-                hitSlop={BUTTON_HIT_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel="Pilih foto bukti dari galeri"
-                accessibilityState={{ disabled: isSaving, busy: isSaving }}
-              >
-                <Text style={styles.photoBtnText}>
-                  Pilih Galeri
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {isSaving && (
-              <Text style={styles.savingText}>
-                Menyimpan foto...
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                Buat Laporan Baru
               </Text>
-            )}
 
-            {photoUri && (
-              <View style={styles.previewContainer}>
-                <Image
-                  source={{ uri: photoUri }}
-                  style={[
-                    styles.previewImage,
-                    { height: isLandscape ? 120 : 160 },
-                  ]}
-                  accessibilityLabel="Pratinjau foto bukti kejadian"
-                />
+              <TouchableOpacity
+                onPress={onClose}
+                hitSlop={CLOSE_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup formulir buat laporan"
+              >
+                <Text style={styles.closeIcon}>X</Text>
+              </TouchableOpacity>
+            </View>
 
-                <Text style={styles.savedText}>
-                  Foto berhasil disimpan
-                </Text>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.scrollContent}
+            >
+              <View style={isLandscape ? styles.landscapeInputRow : undefined}>
+                <View style={isLandscape ? styles.landscapeFieldColumn : undefined}>
+                  <Text style={styles.label}>
+                    NIK Pelapor (Terenkripsi Aman)
+                  </Text>
 
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Masukkan 16 digit NIK Anda"
+                    keyboardType="numeric"
+                    maxLength={16}
+                    value={nik}
+                    onChangeText={setNik}
+                    accessibilityLabel="Input 16 digit NIK pelapor"
+                  />
+                </View>
+
+                <View style={isLandscape ? styles.landscapeFieldColumn : undefined}>
+                  <Text style={styles.label}>
+                    Judul Laporan
+                  </Text>
+
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Contoh: Pohon Tumbang di Jl. Melati"
+                    value={title}
+                    onChangeText={setTitle}
+                    accessibilityLabel="Input judul laporan"
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.label}>
+                Kategori
+              </Text>
+
+              <View style={styles.chipRow}>
+                {REPORT_CATEGORIES.map((cat) => (
+                  <OptionChip
+                    key={cat}
+                    value={cat}
+                    isSelected={category === cat}
+                    activeStyle={styles.chipActive}
+                    accessibilityLabel={`Pilih kategori ${cat}`}
+                    onSelect={setCategory}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.label}>
+                Tingkat Bahaya
+              </Text>
+
+              <View style={styles.chipRow}>
+                {SEVERITY_LEVELS.map((sev) => (
+                  <OptionChip
+                    key={sev}
+                    value={sev}
+                    isSelected={severity === sev}
+                    activeStyle={getSeverityActiveStyle(sev)}
+                    accessibilityLabel={`Pilih tingkat bahaya ${sev}`}
+                    onSelect={setSeverity}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.label}>
+                Foto Bukti Kejadian
+              </Text>
+
+              <View style={styles.photoActionRow}>
                 <TouchableOpacity
-                  style={styles.removePhotoBtn}
-                  onPress={() => setPhotoUri(undefined)}
+                  style={styles.photoBtn}
+                  onPress={handlePickCamera}
+                  disabled={isSaving}
                   hitSlop={BUTTON_HIT_SLOP}
                   accessibilityRole="button"
-                  accessibilityLabel="Hapus foto bukti dari formulir"
+                  accessibilityLabel="Ambil foto bukti menggunakan kamera"
+                  accessibilityState={savingAccessibilityState}
                 >
-                  <Text style={styles.removePhotoText}>
-                    Hapus Foto dari Form
+                  <Text style={styles.photoBtnText}>
+                    Ambil Foto
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.photoBtn}
+                  onPress={handlePickGallery}
+                  disabled={isSaving}
+                  hitSlop={BUTTON_HIT_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih foto bukti dari galeri"
+                  accessibilityState={savingAccessibilityState}
+                >
+                  <Text style={styles.photoBtnText}>
+                    Pilih Galeri
                   </Text>
                 </TouchableOpacity>
               </View>
-            )}
 
-            <Text style={styles.label}>
-              Deskripsi Kejadian
-            </Text>
+              {isSaving && (
+                <Text style={styles.savingText}>
+                  Menyimpan foto...
+                </Text>
+              )}
 
-            <TextInput
-              style={[
-                styles.input,
-                styles.textArea,
-                { height: isLandscape ? 70 : 85 },
-              ]}
-              placeholder="Jelaskan detail lokasi dan kondisi terkini..."
-              multiline
-              numberOfLines={4}
-              value={description}
-              onChangeText={setDescription}
-              accessibilityLabel="Input deskripsi kejadian laporan"
-            />
+              {photoUri && (
+                <View style={styles.previewContainer}>
+                  <Image
+                    source={{ uri: photoUri }}
+                    style={previewImageStyle}
+                    accessibilityLabel="Pratinjau foto bukti kejadian"
+                  />
 
-            <TouchableOpacity
-              style={[
-                styles.submitButton,
-                isSaving && styles.disabledButton,
-              ]}
-              onPress={handleSubmit}
-              disabled={isSaving}
-              activeOpacity={0.8}
-              hitSlop={BUTTON_HIT_SLOP}
-              accessibilityRole="button"
-              accessibilityLabel="Kirim laporan"
-              accessibilityState={{ disabled: isSaving, busy: isSaving }}
-            >
-              <Text style={styles.submitButtonText}>
-                Kirim Laporan
+                  <Text style={styles.savedText}>
+                    Foto berhasil disimpan
+                  </Text>
+
+                  <TouchableOpacity
+                    style={styles.removePhotoBtn}
+                    onPress={handleRemovePhoto}
+                    hitSlop={BUTTON_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel="Hapus foto bukti dari formulir"
+                  >
+                    <Text style={styles.removePhotoText}>
+                      Hapus Foto dari Form
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <Text style={styles.label}>
+                Deskripsi Kejadian
               </Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </Modal>
-  );
-};
+
+              <TextInput
+                style={textAreaStyle}
+                placeholder="Jelaskan detail lokasi dan kondisi terkini..."
+                multiline
+                numberOfLines={4}
+                value={description}
+                onChangeText={setDescription}
+                accessibilityLabel="Input deskripsi kejadian laporan"
+              />
+
+              <TouchableOpacity
+                style={submitButtonStyle}
+                onPress={handleSubmit}
+                disabled={isSaving}
+                activeOpacity={0.8}
+                hitSlop={BUTTON_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Kirim laporan"
+                accessibilityState={savingAccessibilityState}
+              >
+                <Text style={styles.submitButtonText}>
+                  Kirim Laporan
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </Modal>
+    );
+  }
+);
+
+AddReportModal.displayName = 'AddReportModal';
 
 const styles = StyleSheet.create({
   modalOverlay: {
@@ -631,11 +678,6 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 12,
     color: '#475569',
-  },
-
-  chipTextActive: {
-    color: '#ffffff',
-    fontWeight: 'bold',
   },
 
   bgRed: {

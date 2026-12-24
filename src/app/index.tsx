@@ -1,4 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import {
   StyleSheet,
   View,
@@ -10,6 +17,8 @@ import {
   useWindowDimensions,
   LayoutAnimation,
   UIManager,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -52,8 +61,103 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+interface NativeMapViewProps {
+  provider?: string;
+  style?: StyleProp<ViewStyle>;
+  mapPadding?: {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  };
+  region: {
+    latitude: number;
+    longitude: number;
+    latitudeDelta: number;
+    longitudeDelta: number;
+  };
+  showsUserLocation?: boolean;
+  showsMyLocationButton?: boolean;
+  onPress?: () => void;
+  children?: ReactNode;
+}
+
+interface NativeMapsModule {
+  default: ComponentType<NativeMapViewProps>;
+  PROVIDER_DEFAULT?: string;
+}
+
+interface ReportListItemProps {
+  item: ReportItem;
+  isSelected: boolean;
+  onSelect: (report: ReportItem) => void;
+}
+
 const isWeb = Platform.OS === 'web';
 const DEFAULT_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
+const nativeMapsModule: NativeMapsModule | null = isWeb
+  ? null
+  : (require('react-native-maps') as NativeMapsModule);
+
+const getSeverityBadgeStyle = (severity: SeverityLevel): ViewStyle => {
+  if (severity === 'Tinggi') {
+    return styles.bgRed;
+  }
+  if (severity === 'Sedang') {
+    return styles.bgOrange;
+  }
+  return styles.bgGreen;
+};
+
+const ReportListItem = React.memo(
+  ({ item, isSelected, onSelect }: ReportListItemProps) => {
+    const handlePress = useCallback(() => {
+      onSelect(item);
+    }, [item, onSelect]);
+
+    const itemStyle = useMemo(
+      () => [styles.webListItem, isSelected && styles.webListItemSelected],
+      [isSelected]
+    );
+
+    const badgeStyle = useMemo(
+      () => [styles.severityBadge, getSeverityBadgeStyle(item.severity)],
+      [item.severity]
+    );
+
+    const accessibilityState = useMemo(
+      () => ({ selected: isSelected }),
+      [isSelected]
+    );
+
+    return (
+      <TouchableOpacity
+        onPress={handlePress}
+        style={itemStyle}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={`Laporan ${item.title}, kategori ${item.category}, tingkat bahaya ${item.severity}`}
+        accessibilityState={accessibilityState}
+      >
+        <View style={styles.webItemTextGroup}>
+          <Text style={styles.webItemTitle} numberOfLines={1}>
+            {item.title}
+          </Text>
+          <Text style={styles.webItemSub} numberOfLines={1}>
+            {item.category} - {item.timestamp}
+          </Text>
+        </View>
+
+        <View style={badgeStyle}>
+          <Text style={styles.severityText}>{item.severity}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  }
+);
+
+ReportListItem.displayName = 'ReportListItem';
 
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
@@ -63,17 +167,13 @@ export default function HomeScreen() {
   const isSplitWebLayout = isWeb && isLandscape && width >= 768;
   const isHorizontalFilterBar = isWeb && width >= 860;
 
-  const {
-    reports,
-    selectedReport,
-    setSelectedReport,
-    addReport,
-  } = useReportStore();
+  const reports = useReportStore((state) => state.reports);
+  const selectedReport = useReportStore((state) => state.selectedReport);
+  const setSelectedReport = useReportStore((state) => state.setSelectedReport);
+  const addReport = useReportStore((state) => state.addReport);
 
   const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
   const saveCredentials = useAuthStore((state) => state.saveCredentials);
-  const token = useAuthStore((state) => state.token);
-  const reporterName = useAuthStore((state) => state.reporterName);
   const isHydrated = useAuthStore((state) => state.isHydrated);
 
   const enqueueOfflineReport = useNetworkStore((state) => state.enqueueOfflineReport);
@@ -126,6 +226,19 @@ export default function HomeScreen() {
     });
   }, [fabScale]);
 
+  const handleOpenModal = useCallback(() => {
+    setIsModalVisible(true);
+  }, []);
+
+  const handleCloseModal = useCallback(() => {
+    setIsModalVisible(false);
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setSearchQuery('');
+    setSelectedCategory('Semua');
+  }, []);
+
   const toggleHeader = useCallback(() => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setIsHeaderExpanded((prev) => !prev);
@@ -136,12 +249,19 @@ export default function HomeScreen() {
     setIsListExpanded((prev) => !prev);
   }, []);
 
-  const { results: searchedReports, isSearching } = useReportSearch(reports, searchQuery);
+  const {
+    results: searchedReports,
+    isSearching,
+    searchError,
+  } = useReportSearch(reports, searchQuery);
 
   const filteredReports = useMemo(() => {
     if (selectedCategory === 'Semua') return searchedReports;
     return searchedReports.filter((item) => item.category === selectedCategory);
   }, [searchedReports, selectedCategory]);
+
+  const hasActiveFilter =
+    searchQuery.trim().length > 0 || selectedCategory !== 'Semua';
 
   const handleSelectReport = useCallback(
     (item: ReportItem) => {
@@ -197,6 +317,8 @@ export default function HomeScreen() {
       nik: string,
       photoUri?: string
     ) => {
+      const { token, reporterName } = useAuthStore.getState();
+
       await saveCredentials({
         nik,
         token: token ?? 'local-session-token',
@@ -224,8 +346,6 @@ export default function HomeScreen() {
     },
     [
       saveCredentials,
-      token,
-      reporterName,
       currentLat,
       currentLon,
       addReport,
@@ -238,10 +358,27 @@ export default function HomeScreen() {
   const headerTopOffset = Math.max(insets.top + 6, 12);
   const horizontalLeftOffset = Math.max(insets.left + 12, 16);
   const horizontalRightOffset = Math.max(insets.right + 12, 16);
-  const nativeLandscapeHeaderMaxWidth = Math.min(
-    width - horizontalLeftOffset - horizontalRightOffset,
-    520
+
+  const nativeHeaderStyle = useMemo<ViewStyle>(
+    () => ({
+      top: headerTopOffset,
+      left: horizontalLeftOffset,
+      right: isLandscape ? undefined : horizontalRightOffset,
+      width: isLandscape
+        ? Math.min(width - horizontalLeftOffset - horizontalRightOffset, 520)
+        : undefined,
+      padding: isCompactLandscape ? 10 : 14,
+    }),
+    [
+      headerTopOffset,
+      horizontalLeftOffset,
+      horizontalRightOffset,
+      isCompactLandscape,
+      isLandscape,
+      width,
+    ]
   );
+
   const nativeMapPadding = useMemo(
     () => ({
       top: insets.top + (isLandscape ? (isCompactLandscape ? 72 : 96) : 132),
@@ -258,10 +395,90 @@ export default function HomeScreen() {
       isLandscape,
     ]
   );
-  const fabBottomOffset = isWeb
-    ? 52
-    : Math.max(insets.bottom + (isLandscape ? 14 : 20), isLandscape ? 18 : 30);
-  const fabRightOffset = isWeb ? 24 : Math.max(insets.right + 16, 20);
+
+  const nativeMapStyle = useMemo<ViewStyle>(
+    () => ({ width, height }),
+    [height, width]
+  );
+
+  const nativeMapRegion = useMemo(
+    () => ({
+      latitude: currentLat,
+      longitude: currentLon,
+      latitudeDelta: 0.01,
+      longitudeDelta: 0.01,
+    }),
+    [currentLat, currentLon]
+  );
+
+  const nativeOverlayPositionStyle = useMemo<ViewStyle>(
+    () => ({
+      left: horizontalLeftOffset,
+      right: isLandscape ? undefined : horizontalRightOffset,
+      width: isLandscape ? Math.min(width * 0.48, 380) : undefined,
+      bottom: Math.max(insets.bottom + (isLandscape ? 70 : 84), 84),
+    }),
+    [
+      horizontalLeftOffset,
+      horizontalRightOffset,
+      insets.bottom,
+      isLandscape,
+      width,
+    ]
+  );
+
+  const fabPositionStyle = useMemo<ViewStyle>(
+    () => ({
+      bottom: isWeb
+        ? 52
+        : Math.max(insets.bottom + (isLandscape ? 14 : 20), isLandscape ? 18 : 30),
+      right: isWeb ? 24 : Math.max(insets.right + 16, 20),
+    }),
+    [insets.bottom, insets.right, isLandscape]
+  );
+
+  const webHeaderCardStyle = useMemo(
+    () => [styles.webHeaderCard, isCompactLandscape && styles.webHeaderCardCompact],
+    [isCompactLandscape]
+  );
+
+  const webContentStyle = useMemo(
+    () => [styles.webContentWrapper, isSplitWebLayout && styles.webContentSplit],
+    [isSplitWebLayout]
+  );
+
+  const webMapPaneStyle = useMemo(
+    () =>
+      isSplitWebLayout
+        ? styles.webMapSplitPane
+        : [styles.webMapStackedPane, !isListExpanded && styles.webMapStackedFull],
+    [isListExpanded, isSplitWebLayout]
+  );
+
+  const webListPaneStyle = useMemo(
+    () => [
+      styles.webListSection,
+      isSplitWebLayout
+        ? [styles.webListSplitPane, { width: isListExpanded ? 360 : 210 }]
+        : !isListExpanded && styles.webListCollapsed,
+    ],
+    [isListExpanded, isSplitWebLayout]
+  );
+
+  const headerExpandedA11yState = useMemo(
+    () => ({ expanded: isHeaderExpanded }),
+    [isHeaderExpanded]
+  );
+
+  const listExpandedA11yState = useMemo(
+    () => ({ expanded: isListExpanded }),
+    [isListExpanded]
+  );
+
+  const fabButtonStyle = useMemo(
+    () => [styles.fabButton, isCompactLandscape && styles.fabButtonCompact],
+    [isCompactLandscape]
+  );
 
   const renderAnimatedFab = () => {
     if (selectedReport) {
@@ -270,21 +487,11 @@ export default function HomeScreen() {
 
     return (
       <Animated.View
-        style={[
-          styles.fabContainer,
-          {
-            bottom: fabBottomOffset,
-            right: fabRightOffset,
-          },
-          fabAnimatedStyle,
-        ]}
+        style={[styles.fabContainer, fabPositionStyle, fabAnimatedStyle]}
       >
         <Pressable
-          style={[
-            styles.fabButton,
-            isCompactLandscape && styles.fabButtonCompact,
-          ]}
-          onPress={() => setIsModalVisible(true)}
+          style={fabButtonStyle}
+          onPress={handleOpenModal}
           onPressIn={handleFabPressIn}
           onPressOut={handleFabPressOut}
           hitSlop={DEFAULT_HIT_SLOP}
@@ -320,17 +527,10 @@ export default function HomeScreen() {
   }
 
   if (isWeb) {
-    const splitPanelWidth = isListExpanded ? 360 : 210;
-
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <View style={styles.webTopBarWrapper}>
-          <View
-            style={[
-              styles.webHeaderCard,
-              isCompactLandscape && styles.webHeaderCardCompact,
-            ]}
-          >
+          <View style={webHeaderCardStyle}>
             <View style={styles.headerTopRow}>
               <View style={styles.headerTitleGroup}>
                 <Text style={styles.headerTitle}>Civic Pulse</Text>
@@ -350,7 +550,7 @@ export default function HomeScreen() {
                 accessibilityLabel={
                   isHeaderExpanded ? 'Tutup pencarian dan filter' : 'Buka pencarian dan filter'
                 }
-                accessibilityState={{ expanded: isHeaderExpanded }}
+                accessibilityState={headerExpandedA11yState}
               >
                 <Text style={styles.toggleBtnText}>
                   {isHeaderExpanded ? 'Tutup Filter' : 'Cari & Filter'}
@@ -368,26 +568,12 @@ export default function HomeScreen() {
               />
             )}
 
-            <StatusBanner permissionError={errorMsg} />
+            <StatusBanner permissionError={errorMsg} dataError={searchError} />
           </View>
         </View>
 
-        <View
-          style={[
-            styles.webContentWrapper,
-            isSplitWebLayout && styles.webContentSplit,
-          ]}
-        >
-          <View
-            style={
-              isSplitWebLayout
-                ? styles.webMapSplitPane
-                : [
-                    styles.webMapStackedPane,
-                    !isListExpanded && styles.webMapStackedFull,
-                  ]
-            }
-          >
+        <View style={webContentStyle}>
+          <View style={webMapPaneStyle}>
             <WebMapView
               reports={filteredReports}
               selectedReport={selectedReport}
@@ -398,14 +584,7 @@ export default function HomeScreen() {
             />
           </View>
 
-          <View
-            style={[
-              styles.webListSection,
-              isSplitWebLayout
-                ? [styles.webListSplitPane, { width: splitPanelWidth }]
-                : !isListExpanded && styles.webListCollapsed,
-            ]}
-          >
+          <View style={webListPaneStyle}>
             <TouchableOpacity
               onPress={toggleList}
               style={styles.listHeaderToggle}
@@ -415,7 +594,7 @@ export default function HomeScreen() {
               accessibilityLabel={
                 isListExpanded ? 'Perkecil daftar laporan' : 'Tampilkan daftar laporan'
               }
-              accessibilityState={{ expanded: isListExpanded }}
+              accessibilityState={listExpandedA11yState}
             >
               <Text style={styles.webListTitle} numberOfLines={1}>
                 Daftar Laporan ({filteredReports.length})
@@ -442,49 +621,37 @@ export default function HomeScreen() {
                     {(isSyncing || isLoadingLocation || isStreamConnecting) && (
                       <ReportCardSkeleton style={styles.inlineSkeletonGap} />
                     )}
-                    {filteredReports.map((item) => {
-                      const isSelected = selectedReport?.id === item.id;
-                      return (
-                        <TouchableOpacity
-                          key={item.id}
-                          onPress={() => handleSelectReport(item)}
-                          style={[
-                            styles.webListItem,
-                            isSelected && styles.webListItemSelected,
-                          ]}
-                          activeOpacity={0.8}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Laporan ${item.title}, kategori ${item.category}, tingkat bahaya ${item.severity}`}
-                          accessibilityState={{ selected: isSelected }}
-                        >
-                          <View style={styles.webItemTextGroup}>
-                            <Text style={styles.webItemTitle} numberOfLines={1}>
-                              {item.title}
-                            </Text>
-                            <Text style={styles.webItemSub} numberOfLines={1}>
-                              {item.category} - {item.timestamp}
-                            </Text>
-                          </View>
-
-                          <View
-                            style={[
-                              styles.severityBadge,
-                              item.severity === 'Tinggi'
-                                ? styles.bgRed
-                                : item.severity === 'Sedang'
-                                ? styles.bgOrange
-                                : styles.bgGreen,
-                            ]}
-                          >
-                            <Text style={styles.severityText}>{item.severity}</Text>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
+                    {filteredReports.map((item) => (
+                      <ReportListItem
+                        key={item.id}
+                        item={item}
+                        isSelected={selectedReport?.id === item.id}
+                        onSelect={handleSelectReport}
+                      />
+                    ))}
                     {filteredReports.length === 0 && (
-                      <Text style={styles.emptySearchText}>
-                        Tidak ada laporan yang cocok.
-                      </Text>
+                      <View style={styles.emptyStateCard}>
+                        <Text style={styles.emptySearchTitle}>
+                          Tidak ada laporan yang cocok
+                        </Text>
+                        <Text style={styles.emptySearchSub}>
+                          {hasActiveFilter
+                            ? 'Coba ubah kata kunci pencarian atau pilih kategori lain.'
+                            : 'Belum ada laporan warga yang tercatat di area ini.'}
+                        </Text>
+                        {hasActiveFilter && (
+                          <TouchableOpacity
+                            style={styles.resetFilterBtn}
+                            onPress={handleResetFilters}
+                            activeOpacity={0.8}
+                            hitSlop={DEFAULT_HIT_SLOP}
+                            accessibilityRole="button"
+                            accessibilityLabel="Reset filter dan pencarian laporan"
+                          >
+                            <Text style={styles.resetFilterText}>Reset Filter</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     )}
                   </>
                 )}
@@ -502,30 +669,18 @@ export default function HomeScreen() {
 
         <AddReportModal
           visible={isModalVisible}
-          onClose={() => setIsModalVisible(false)}
+          onClose={handleCloseModal}
           onSubmit={handleAddReport}
         />
       </SafeAreaView>
     );
   }
 
-  const MapView = require('react-native-maps').default;
-  const PROVIDER_DEFAULT = require('react-native-maps').PROVIDER_DEFAULT;
+  const NativeMapView = nativeMapsModule?.default;
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <View
-        style={[
-          styles.headerContainer,
-          {
-            top: headerTopOffset,
-            left: horizontalLeftOffset,
-            right: isLandscape ? undefined : horizontalRightOffset,
-            width: isLandscape ? nativeLandscapeHeaderMaxWidth : undefined,
-            padding: isCompactLandscape ? 10 : 14,
-          },
-        ]}
-      >
+      <View style={[styles.headerContainer, nativeHeaderStyle]}>
         <View style={styles.headerTopRow}>
           <View style={styles.headerTitleGroup}>
             <Text style={styles.headerTitle}>Civic Pulse</Text>
@@ -545,7 +700,7 @@ export default function HomeScreen() {
             accessibilityLabel={
               isHeaderExpanded ? 'Tutup pencarian dan filter' : 'Buka pencarian dan filter'
             }
-            accessibilityState={{ expanded: isHeaderExpanded }}
+            accessibilityState={headerExpandedA11yState}
           >
             <Text style={styles.toggleBtnText}>
               {isHeaderExpanded ? 'Tutup' : 'Cari'}
@@ -562,46 +717,60 @@ export default function HomeScreen() {
           />
         )}
 
-        <StatusBanner permissionError={errorMsg} />
+        <StatusBanner permissionError={errorMsg} dataError={searchError} />
       </View>
 
-      <MapView
-        provider={PROVIDER_DEFAULT}
-        style={{ width, height }}
-        mapPadding={nativeMapPadding}
-        region={{
-          latitude: currentLat,
-          longitude: currentLon,
-          latitudeDelta: 0.01,
-          longitudeDelta: 0.01,
-        }}
-        showsUserLocation={true}
-        showsMyLocationButton={true}
-        onPress={handleCloseDetail}
-      >
-        {filteredReports.map((report) => (
-          <CustomMarker
-            key={report.id}
-            report={report}
-            onSelect={handleSelectReport}
-          />
-        ))}
-      </MapView>
+      {NativeMapView ? (
+        <NativeMapView
+          provider={nativeMapsModule?.PROVIDER_DEFAULT}
+          style={nativeMapStyle}
+          mapPadding={nativeMapPadding}
+          region={nativeMapRegion}
+          showsUserLocation={true}
+          showsMyLocationButton={true}
+          onPress={handleCloseDetail}
+        >
+          {filteredReports.map((report) => (
+            <CustomMarker
+              key={report.id}
+              report={report}
+              onSelect={handleSelectReport}
+            />
+          ))}
+        </NativeMapView>
+      ) : (
+        <View style={styles.mapFallbackContainer}>
+          <Text style={styles.emptySearchTitle}>Peta tidak tersedia</Text>
+          <Text style={styles.emptySearchSub}>
+            Modul peta perangkat tidak dapat dimuat saat ini.
+          </Text>
+        </View>
+      )}
 
       {isDataBusy && !selectedReport && (
         <View
           pointerEvents="none"
-          style={[
-            styles.nativeLocationSkeleton,
-            {
-              left: horizontalLeftOffset,
-              right: isLandscape ? undefined : horizontalRightOffset,
-              width: isLandscape ? Math.min(width * 0.48, 380) : undefined,
-              bottom: Math.max(insets.bottom + (isLandscape ? 70 : 84), 84),
-            },
-          ]}
+          style={[styles.nativeLocationSkeleton, nativeOverlayPositionStyle]}
         >
           <ReportCardSkeleton />
+        </View>
+      )}
+
+      {!isDataBusy && !selectedReport && filteredReports.length === 0 && hasActiveFilter && (
+        <View style={[styles.nativeEmptyOverlay, nativeOverlayPositionStyle]}>
+          <Text style={styles.nativeEmptyText}>
+            Tidak ada laporan cocok dengan filter aktif.
+          </Text>
+          <TouchableOpacity
+            style={styles.resetFilterBtn}
+            onPress={handleResetFilters}
+            activeOpacity={0.8}
+            hitSlop={DEFAULT_HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel="Reset filter dan pencarian laporan"
+          >
+            <Text style={styles.resetFilterText}>Reset Filter</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -614,7 +783,7 @@ export default function HomeScreen() {
 
       <AddReportModal
         visible={isModalVisible}
-        onClose={() => setIsModalVisible(false)}
+        onClose={handleCloseModal}
         onSubmit={handleAddReport}
       />
     </SafeAreaView>
@@ -651,6 +820,37 @@ const styles = StyleSheet.create({
   nativeLocationSkeleton: {
     position: 'absolute',
     zIndex: 15,
+  },
+  nativeEmptyOverlay: {
+    position: 'absolute',
+    zIndex: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    elevation: 4,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+  },
+  nativeEmptyText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  mapFallbackContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: '#f1f5f9',
   },
   webTopBarWrapper: {
     width: '100%',
@@ -801,11 +1001,37 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#0284c7',
   },
-  emptySearchText: {
-    paddingVertical: 20,
+  emptyStateCard: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptySearchTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1e293b',
+    textAlign: 'center',
+  },
+  emptySearchSub: {
+    fontSize: 12,
     color: '#64748b',
     textAlign: 'center',
-    fontSize: 13,
+  },
+  resetFilterBtn: {
+    marginTop: 4,
+    backgroundColor: '#0284c7',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  resetFilterText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
   },
   webListItem: {
     paddingVertical: 12,
@@ -814,6 +1040,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     backgroundColor: '#f8fafc',
+    minHeight: 62,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
