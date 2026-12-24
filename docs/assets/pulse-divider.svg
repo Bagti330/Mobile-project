@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 40" width="1200" height="40" role="img" aria-label="Civic Pulse Section Divider">
+  <defs>
+    <linearGradient id="divLineBase" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0" />
+      <stop offset="20%" stop-color="#38BDF8" stop-opacity="0.35" />
+      <stop offset="50%" stop-color="#10B981" stop-opacity="0.55" />
+      <stop offset="80%" stop-color="#6366F1" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
+    </linearGradient>
+
+    <linearGradient id="divPulseFlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0" />
+      <stop offset="30%" stop-color="#38BDF8" stop-opacity="1" />
+      <stop offset="70%" stop-color="#10B981" stop-opacity="1" />
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0" />
+    </linearGradient>
+
+    <filter id="divGlow" x="-5%" y="-100%" width="110%" height="300%">
+      <feGaussianBlur stdDeviation="2" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <style>
+      .divider-flow {
+        stroke-dasharray: 220 1020;
+        animation: dividerPulse 3.6s linear infinite;
+      }
+      .center-node {
+        animation: nodeGlow 2.4s ease-in-out infinite;
+      }
+      @keyframes dividerPulse {
+        0% { stroke-dashoffset: 1240; }
+        100% { stroke-dashoffset: 0; }
+      }
+      @keyframes nodeGlow {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 1; }
+      }
+    </style>
+  </defs>
+
+  <path
+    d="M 20 20 L 520 20 L 544 20 L 556 12 L 568 28 L 584 4 L 600 36 L 616 10 L 630 24 L 644 20 L 1180 20"
+    fill="none"
+    stroke="url(#divLineBase)"
+    stroke-width="1.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    class="divider-flow"
+    d="M 20 20 L 520 20 L 544 20 L 556 12 L 568 28 L 584 4 L 600 36 L 616 10 L 630 24 L 644 20 L 1180 20"
+    fill="none"
+    stroke="url(#divPulseFlow)"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    filter="url(#divGlow)"
+  />
+  <circle class="center-node" cx="600" cy="20" r="3" fill="#38BDF8" filter="url(#divGlow)" />
+</svg>

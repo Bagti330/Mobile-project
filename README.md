@@ -1,225 +1,357 @@
-# Civic Pulse — Aplikasi Pelaporan Darurat & Infrastruktur Publik Berbasis Geospasial (Offline-First)
+<div align="center">
 
-Civic Pulse adalah aplikasi seluler dan web lintas platform berbasis **Expo (React Native)** dengan **TypeScript Strict Mode** yang dirancang untuk memfasilitasi pelaporan kejadian **Bencana Alam**, **Infrastruktur Rusak**, dan **Fasilitas Publik** oleh masyarakat secara cepat, akurat, aman, dan tetap berfungsi dalam kondisi darurat tanpa jaringan internet (*Offline-First*).
+<img src="./docs/assets/civic-pulse-hero.svg" alt="Civic Pulse Animated Hero" width="100%" />
 
-### Latar Belakang dan Solusi
+<br />
 
-Pada situasi darurat kebencanaan maupun kerusakan infrastruktur perkotaan, pelaporan konvensional sering terhambat oleh lokasi kejadian yang tidak presisi, terputusnya jaringan seluler di area terdampak, serta kekhawatiran warga terhadap keamanan data pribadi seperti Nomor Induk Kependudukan (NIK).
+<p>
+  <img src="https://img.shields.io/badge/Expo-SDK_58-000020?style=for-the-badge&logo=expo&logoColor=white" alt="Expo SDK 58" />
+  <img src="https://img.shields.io/badge/React_Native-0.88-0EA5E9?style=for-the-badge&logo=react&logoColor=white" alt="React Native" />
+  <img src="https://img.shields.io/badge/TypeScript-Strict_Mode-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript Strict Mode" />
+  <img src="https://img.shields.io/badge/Zustand-Offline_First-43392E?style=for-the-badge&logo=react&logoColor=38BDF8" alt="Zustand" />
+  <img src="https://img.shields.io/badge/RxJS-Reactive_Search-B7178C?style=for-the-badge&logo=reactivex&logoColor=white" alt="RxJS" />
+</p>
+<p>
+  <img src="https://img.shields.io/badge/Reanimated-60_FPS-6366F1?style=for-the-badge&logo=react&logoColor=white" alt="Reanimated 60 FPS" />
+  <img src="https://img.shields.io/badge/Jest-55%2F55_Passing-10B981?style=for-the-badge&logo=jest&logoColor=white" alt="Jest 55/55 Passing" />
+  <img src="https://img.shields.io/badge/Security-0_Hardcoded_Secrets-059669?style=for-the-badge&logo=shield&logoColor=white" alt="Security 0 Hardcoded Secrets" />
+  <a href="https://expo.dev/accounts/thvtzy/projects/civic-pulse/builds/b49989c5-c40d-4ebe-beb4-b40521953cdc">
+    <img src="https://img.shields.io/badge/Android_EAS-APK_Ready-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Android EAS APK Ready" />
+  </a>
+</p>
 
-Civic Pulse menjawab permasalahan tersebut melalui arsitektur terintegrasi yang menggabungkan:
-- Peta geospasial interaktif real-time (Native `react-native-maps` dan Web satelit hybrid **Esri World Imagery** berbasis Leaflet) beserta perhitungan jarak spasial **Haversine**.
-- Enkripsi kredensial dan NIK berbasis hardware (**iOS Keychain / Android Keystore**) via `expo-secure-store` serta penghapusan otomatis `reporterNik` dari payload publik sebelum dikirim ke server.
-- Penyimpanan bukti foto yang terisolasi pada *scoped storage* internal aplikasi (`${documentDirectory}evidence/`).
-- Antrean laporan offline persisten (`AsyncStorage` / `localStorage`) dengan mekanisme *self-healing* JSON dan sinkronisasi otomatis (*auto-sync*) begitu koneksi internet kembali tersedia.
-- Pencarian reaktif ber-debounce berbasis **RxJS**, animasi 60 FPS menggunakan **React Native Reanimated**, tata letak responsif Portrait/Landscape, aksesibilitas inklusif, serta jaminan mutu 100% lulus pengujian otomatis (**Jest + React Native Testing Library**).
+<p>
+  <strong>
+    <a href="#filosofi-civic-pulse">Filosofi</a> &nbsp;&middot;&nbsp;
+    <a href="#mengapa-civic-pulse-harus-dibuat">Latar Belakang</a> &nbsp;&middot;&nbsp;
+    <a href="#solusi-yang-diperoleh">Solusi</a> &nbsp;&middot;&nbsp;
+    <a href="#alur-lengkap-aplikasi-end-to-end-flow">Alur Sistem</a> &nbsp;&middot;&nbsp;
+    <a href="#struktur-proyek--arsitektur-sistem">Arsitektur</a> &nbsp;&middot;&nbsp;
+    <a href="#perjalanan-pengembangan-milestone-1-sampai-milestone-7">Milestone 1-7</a> &nbsp;&middot;&nbsp;
+    <a href="#tim-pengembang-kelompok-6">Tim</a> &nbsp;&middot;&nbsp;
+    <a href="#panduan-instalasi-verifikasi-kualitas-apk-android--laporan-aik">Instalasi &amp; APK</a>
+  </strong>
+</p>
 
-### Daftar Fitur Utama
+</div>
 
-1. **Peta Interaktif Geospasial Lintas Platform**: Peta Native (`react-native-maps`) dengan `CustomMarker` teroptimasi 60 FPS (`tracksViewChanges={false}`), serta peta Web satelit hybrid **Esri World Imagery** + overlay batas wilayah & nama jalan (**Esri World Boundaries and Places**) dalam layout split-pane responsif.
-2. **Pelacakan Lokasi GPS & Kalkulasi Spasial Haversine**: Pelacakan lokasi kontinu (`watchPositionAsync` / `watchPosition`) dengan izin *Just-In-Time* (JIT), penanganan penolakan izin eksplisit, dan kalkulasi jarak akurat antar titik koordinat dengan proteksi clamping antipodal.
-3. **Pencarian & Filter Kategori Reaktif (RxJS)**: Pencarian kata kunci judul/deskripsi/lokasi berbasis `Subject` -> `debounceTime(250)` -> `distinctUntilChanged` -> `switchMap` + `catchError`, dipadukan dengan filter chip kategori (`Semua`, `Bencana Alam`, `Infrastruktur Rusak`, `Fasilitas Publik`).
-4. **Formulir Laporan Terenkripsi & Bukti Foto Terisolasi**: Validasi NIK 16 digit, penyimpanan kredensial terenkripsi via `expo-secure-store`, auto-hydration saat startup, serta pengambilan foto dari kamera/galeri ke scoped storage lokal (`evidence/`).
-5. **Sinkronisasi Real-Time & Graceful Offline Fallbacks**: Transmisi HTTP `POST` (tanpa menyertakan NIK pelapor), penerimaan laporan baru real-time melalui WebSocket stream dengan auto-reconnect, serta antrean offline persisten (`pendingQueue`) dengan auto-flush saat kembali online.
-6. **UI/UX 60 FPS, Skeleton Loader & Aksesibilitas Inklusif**: `SafeAreaProvider`/`SafeAreaView`, rotasi penuh Portrait & Landscape, `KeyboardAvoidingView`, animasi Reanimated (`withSpring`, `FadeInUp`, `FadeOutUp`, `cancelAnimation`), `SkeletonLoader` anti layout-shift, `StatusBanner` informatif, serta atribut aksesibilitas lengkap (`accessibilityRole`, `accessibilityLabel`, `accessibilityState`, `hitSlop`).
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
 
----
+## Filosofi Civic Pulse
 
-## Anggota Tim (Kelompok 6) & Pembagian Peran
+### Makna Nama
+- **Civic** mencerminkan semangat kewargaan, gotong royong, dan kepedulian kolektif terhadap keselamatan serta kualitas ruang publik bersama.
+- **Pulse** melambangkan detak nadi kehidupan kota yang selalu terjaga, tanggap terhadap sinyal darurat, dan menyalurkan informasi kritis secara cepat kepada pemangku kepentingan.
 
-| Nama Lengkap | NIM | Peran |
+### Filosofi Visual: Bumi di Atas Tangan yang Berdoa
+Ilustrasi vektor **Bola Bumi yang melayang lembut di atas dua tangan yang menengadah** pada banner utama merepresentasikan tiga makna mendalam dalam rekayasa Civic Pulse:
+1. **Amanah Menjaga Bumi (*Khalifah fil Ardh*)**: Manusia memikul tanggung jawab moral untuk menjaga keberlanjutan lingkungan, ruang hidup, dan infrastruktur publik demi generasi mendatang.
+2. **Kerendahan Hati dalam Berikhtiar**: Teknologi bukanlah tujuan akhir, melainkan sarana ikhtiar yang dijalankan dengan kerendahan hati untuk membantu keselamatan dan meringankan beban sesama.
+3. **Doa dan Kepedulian Nyata**: Setiap titik koordinat laporan pada peta bukan sekadar data numerik, melainkan harapan, doa, dan kebutuhan pertolongan nyata dari warga yang terdampak bencana atau kerusakan fasilitas umum.
+
+### Integrasi 3 Pilar Etika Rekayasa AIK
+
+| Pilar AIK | Makna Etis | Perwujudan Teknis di Civic Pulse |
 | :--- | :--- | :--- |
-| Achmad Althof Avisena | 202410370110306 | Lead System Architect & Security Engineer |
-| Adam Al Ghonniy Soetejoe | 202410370110329 | Lead Hardware & Spatial/Network Engineer |
-| Bagti Putra Pratama | 202410370110330 | Lead Frontend & Performance Specialist |
+| **Ikhlas** | Niat tulus untuk kemaslahatan publik dan inklusivitas tanpa diskriminasi | Arsitektur *Offline-First* agar pelaporan tetap bekerja di zona darurat tanpa sinyal, dukungan aksesibilitas penuh (`accessibilityRole`, `accessibilityLabel`, `accessibilityState`, `hitSlop`), dan tata letak adaptif lintas perangkat. |
+| **Itqan** | Kesungguhan, profesionalitas, presisi, dan kualitas rekayasa tinggi | TypeScript Strict Mode (0 error, 0 `any`, 0 `@ts-ignore`), 60 FPS *16-Millisecond Mandate*, *Zero Memory Leak* pada sensor/stream/animasi, **12/12 suite (55/55 test case) lulus 100%**, serta kompilasi APK Android via Expo EAS. |
+| **Amanah** | Menjaga kepercayaan atas keamanan, privasi, dan integritas data warga | Enkripsi hardware Keychain/Keystore via `expo-secure-store`, penghapusan otomatis `reporterNik` dari payload publik, isolasi foto bukti pada *scoped storage*, *Just-In-Time Permissions*, dan audit repositori bebas *hardcoded secrets*. |
 
----
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
 
-## Arsitektur Sistem & Tech Stack
+## Mengapa Civic Pulse Harus Dibuat
 
-### Struktur Direktori Proyek
+Di lapangan, sistem pelaporan kebencanaan dan kerusakan infrastruktur publik sering gagal pada saat paling dibutuhkan akibat empat permasalahan mendasar:
+
+1. **Terputusnya Koneksi Internet di Zona Bencana**: Saat banjir, gempa, atau pohon tumbang memutus jaringan seluler, aplikasi pelaporan konvensional langsung gagal mengirimkan formulir sehingga laporan kritis warga hilang begitu saja.
+2. **Kerentanan Kebocoran Data Sensitif Pelapor**: Penyimpanan identitas seperti NIK 16 digit dalam format *plaintext* atau pengiriman NIK bersama payload laporan publik berisiko tinggi menimbulkan kebocoran privasi dan penyalahgunaan data pribadi.
+3. **Ketidakpresisian Lokasi & Estimasi Jarak**: Laporan warga tanpa titik koordinat GPS tervalidasi dan perhitungan jarak spasial yang akurat memperlambat triase prioritas penanganan di lapangan.
+4. **Penurunan Performa, Crash & Memory Leak**: Penggabungan peta interaktif, pelacakan GPS kontinu, pencarian real-time, dan animasi pada perangkat seluler sering memicu *frame drop* (di bawah 60 FPS), *blank screen* akibat error tak tertangani, serta kebocoran memori ketika listener tidak dibersihkan.
+
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
+
+## Solusi yang Diperoleh
+
+Civic Pulse menyelesaikan seluruh permasalahan di atas melalui pendekatan arsitektur berlapis yang teruji:
+
+| Tantangan Lapangan | Solusi Rekayasa Civic Pulse | Modul Implementasi Utama |
+| :--- | :--- | :--- |
+| Sinyal hilang saat darurat | **Arsitektur Offline-First** dengan antrean laporan persisten (`AsyncStorage` / `localStorage`), mekanisme *self-healing* saat JSON korup, dan sinkronisasi otomatis saat jaringan pulih | `src/services/offlineQueueStorage.ts`, `src/store/useNetworkStore.ts`, `src/hooks/useNetworkSync.ts` |
+| Risiko kebocoran NIK & bukti foto | **Enkripsi Hardware-Backed** (Keychain/Keystore via `expo-secure-store`), pembersihan otomatis `reporterNik` dari payload HTTP publik, isolasi foto bukti di *scoped storage* (`evidence/`), dan *Just-In-Time Permissions* | `src/services/secureStorage.ts`, `src/store/useAuthStore.ts`, `src/services/reportSync.ts`, `src/services/fileStorage.ts`, `src/services/permissions.ts` |
+| Lokasi & jarak tidak akurat | **Pemetaan Geospasial Lintas Platform** (`react-native-maps` di Native & Leaflet satelit hybrid **Esri World Imagery** di Web) + perhitungan jarak akurat **Haversine** dengan proteksi clamping antipodal | `src/components/InteractiveMap.tsx`, `src/components/WebMapView.tsx`, `src/utils/esriLeafletHtml.ts`, `src/utils/haversine.ts`, `src/hooks/useLocationTracking.ts` |
+| Input pencarian membebani UI | **Pipeline Reaktif RxJS** (`Subject`, `debounceTime(250)`, `distinctUntilChanged`, `switchMap`, `catchError`) agar penyaringan laporan responsif dan tahan error | `src/hooks/useReportSearch.ts`, `src/components/SearchFilterBar.tsx` |
+| Lag, layout shift, & memory leak | **16-Millisecond Mandate (60 FPS)** dengan `React.memo`, `useMemo`, `useCallback`, selector Zustand granular, `SkeletonLoader` *zero layout shift*, animasi Reanimated, rotasi adaptif Portrait/Landscape, serta cleanup resource menyeluruh | `src/app/_layout.tsx`, `src/app/index.tsx`, `src/components/SkeletonLoader.tsx`, `src/components/StatusBanner.tsx`, `src/components/AddReportModal.tsx`, `src/components/CustomMarker.tsx` |
+
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
+
+## Alur Lengkap Aplikasi (End-to-End Flow)
+
+```mermaid
+flowchart TD
+    A["1. Buka Aplikasi - SafeAreaProvider (_layout.tsx)"] --> B["Auto-Hydration: useAuthStore.hydrateAuth() + useNetworkSync()"]
+    B --> C["Tampilkan SkeletonLoader (Zero Layout Shift) selama hidrasi awal"]
+    C --> D["2. Pelacakan Lokasi GPS (JIT Permission) & Render Peta"]
+    D --> D1["Native: react-native-maps + CustomMarker 60 FPS"]
+    D --> D2["Web: Leaflet Esri World Imagery Satellite Hybrid"]
+    D1 --> E["Kalkulasi Jarak Spasial Haversine (haversine.ts)"]
+    D2 --> E
+    E --> F["3. Pencarian & Filter Reaktif RxJS (SearchFilterBar -> useReportSearch)"]
+    F --> G["4. Tekan FAB Spring Reanimated -> Buka AddReportModal"]
+    G --> H["Validasi NIK 16 Digit + Foto Bukti JIT ke Scoped Storage (evidence/)"]
+    H --> I{"5. Cek Status Jaringan (NetInfo / Browser)"}
+    I -- "Online" --> J["Kirim POST via reportSync.ts (Hapus reporterNik dari Payload Publik)"]
+    J --> K["Terima Pembaruan Laporan Real-Time via WebSocket Stream"]
+    I -- "Offline / Gagal Kirim" --> L["Simpan ke pendingQueue + offlineQueueStorage (AsyncStorage / localStorage)"]
+    L --> M["StatusBanner Tampilkan Indikator Offline & Badge Antrean Tertunda"]
+    M --> N["Koneksi Kembali Online -> useNetworkSync Otomatis Picu flushQueue()"]
+    N --> J
+    K --> O["6. Unmount: Cleanup GPS, RxJS, WebSocket, NetInfo, postMessage & cancelAnimation"]
+```
+
+### Rincian 6 Tahap Alur Kerja Sistem
+
+1. **Inisialisasi & Auto-Hydration**: Saat aplikasi dijalankan, `SafeAreaProvider` pada `src/app/_layout.tsx` menyediakan ruang aman lintas perangkat. `HomeScreen` (`src/app/index.tsx`) segera memanggil `useAuthStore.hydrateAuth()` untuk memuat kredensial dan NIK terenkripsi dari hardware Keychain/Keystore (`expo-secure-store`), menjalankan `useNetworkSync()` untuk memuat antrean offline dari `offlineQueueStorage.ts` serta mengaktifkan pemantau jaringan (`NetInfo`/Web), dan menampilkan `SkeletonLoader` (`MapHeaderSkeleton` dan `ReportCardSkeleton`) guna mencegah *layout shift* selama hidrasi awal.
+2. **Pelacakan Lokasi & Peta Interaktif**: `useLocationTracking.ts` meminta izin lokasi secara *Just-In-Time* (JIT), memeriksa kesiapan layanan GPS, dan melacak posisi secara kontinu (`watchPositionAsync` di Native / `watchPosition` di Web) dengan fallback koordinat area Malang jika izin ditolak. Aplikasi menampilkan peta Native (`MapView`/`InteractiveMap.tsx`) atau peta Web satelit hybrid (`WebMapView.tsx`/`InteractiveMap.web.tsx` berbasis Leaflet Esri World Imagery) beserta estimasi jarak Haversine (`haversine.ts`).
+3. **Pencarian & Pemfilteran Reaktif (RxJS)**: Saat pengguna mengetik kata kunci atau memilih chip kategori di `SearchFilterBar.tsx`, teks mengalir ke pipeline RxJS pada `useReportSearch.ts` (`Subject` -> `debounceTime(250)` -> `distinctUntilChanged` -> `switchMap` + `catchError`), mengekspose status `isSearching` untuk menampilkan skeleton ringan tanpa memblokir interaksi peta.
+4. **Pembuatan Laporan & Keamanan Data**: Pengguna menekan tombol FAB `+ Buat Laporan` (dengan mikro-interaksi `withSpring` dari Reanimated) untuk membuka `AddReportModal.tsx`. Pengguna mengisi NIK 16 digit (disimpan terenkripsi via `useAuthStore.saveCredentials`), judul, kategori, tingkat bahaya, deskripsi, serta foto bukti melalui kamera/galeri (izin JIT) yang disalin secara terisolasi ke `${documentDirectory}evidence/`.
+5. **Pengiriman Real-Time & Graceful Offline Fallback**:
+   - **Saat Online**: Laporan dikirim melalui `reportSync.ts` dengan penghapusan eksplisit atribut `reporterNik` dari payload publik demi privasi warga, sementara laporan dari warga lain masuk secara real-time melalui WebSocket stream dengan auto-reconnect eksponensial.
+   - **Saat Offline atau Pengiriman Gagal**: Laporan otomatis masuk ke `pendingQueue` di `useNetworkStore.ts` dan disimpan persisten melalui `offlineQueueStorage.ts` (`AsyncStorage`/`localStorage`). `StatusBanner.tsx` menampilkan banner offline beserta jumlah laporan tertunda.
+   - **Saat Koneksi Pulih**: `useNetworkSync.ts` mendeteksi perubahan status menjadi online dan otomatis menjalankan `flushQueue()` untuk menyinkronkan seluruh antrean tertunda secara aman dengan pencatatan `retryCount` dan `lastSyncError`.
+6. **Pembersihan Resource (*Zero Memory Leak*)**: Saat komponen unmount, seluruh watcher GPS (`remove()`/`clearWatch()`), subscription RxJS (`unsubscribe()` dan `subject.complete()`), koneksi WebSocket + timer reconnect, listener `NetInfo` dan `window.removeEventListener('message' | 'online' | 'offline')`, serta animasi Reanimated (`cancelAnimation`) dibersihkan secara tuntas.
+
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
+
+## Struktur Proyek & Arsitektur Sistem
+
+### Diagram Arsitektur Berlapis
+
+```mermaid
+flowchart TB
+    subgraph UI["Presentation & UI Layer (60 FPS + Accessibility)"]
+        U1["src/app/_layout.tsx (SafeAreaProvider)"]
+        U2["src/app/index.tsx (Responsive Portrait/Landscape & Split-Pane Web)"]
+        U3["SearchFilterBar | StatusBanner | AddReportModal | SkeletonLoader | ReportDetailCard"]
+        U4["CustomMarker | InteractiveMap (Native) | WebMapView & InteractiveMap.web (Esri Leaflet)"]
+    end
+
+    subgraph STATE["State & Reactive Layer (Immutable + RxJS)"]
+        S1["useAuthStore (NIK, Token, isHydrated, lastError)"]
+        S2["useNetworkStore (isOnline, isSyncing, pendingQueue, flushQueue)"]
+        S3["useReportStore & useMapStore (Immutable State + Coordinate Validation)"]
+        S4["useReportSearch (RxJS Subject, debounceTime, switchMap, catchError)"]
+        S5["useNetworkSync & useLocationTracking (Real-Time Listeners + Cleanup)"]
+    end
+
+    subgraph SERVICES["Services & Hardware Layer (Explicit Error Handling)"]
+        SV1["secureStorage.ts (expo-secure-store + Web Fallback)"]
+        SV2["offlineQueueStorage.ts (AsyncStorage + Self-Healing JSON Guard)"]
+        SV3["reportSync.ts (REST POST Strip NIK + WebSocket Reconnect Stream)"]
+        SV4["camera.ts | fileStorage.ts | permissions.ts | location.ts | haversine.ts"]
+    end
+
+    subgraph INFRA["Persistence, Sensors & Network Layer"]
+        I1["iOS Keychain / Android Keystore"]
+        I2["AsyncStorage / localStorage & Scoped FileSystem (evidence/)"]
+        I3["GPS Sensor | Camera/Gallery | NetInfo"]
+        I4["Backend REST API | WebSocket Stream | Esri World Imagery Tiles"]
+    end
+
+    UI --> STATE
+    STATE --> SERVICES
+    SERVICES --> INFRA
+```
+
+### Pohon Direktori Lengkap
 
 ```text
 civic-pulse/
 ├── src/
-│   ├── app/                  # Expo Router entry points (_layout.tsx, index.tsx)
-│   ├── components/           # Komponen UI (AddReportModal, CustomMarker, InteractiveMap,
-│   │                         # InteractiveMap.web, WebMapView, ReportDetailCard,
-│   │                         # SearchFilterBar, SkeletonLoader, StatusBanner)
-│   ├── data/                 # Data awal laporan (dummyReports.ts)
-│   ├── hooks/                # Custom hooks (useLocationTracking, useNetworkSync, useReportSearch)
-│   ├── services/             # Layanan sistem (secureStorage, offlineQueueStorage, reportSync,
-│   │                         # fileStorage, camera, permissions, location, checkStorage)
-│   ├── store/                # Zustand global stores (useAuthStore, useNetworkStore,
-│   │                         # useReportStore, useMapStore)
-│   ├── types/                # Definisi tipe TypeScript Strict (report.ts, styles.d.ts)
-│   └── utils/                # Utilitas spasial & peta (haversine.ts, esriLeafletHtml.ts)
+│   ├── app/
+│   │   ├── _layout.tsx                 # Root Expo Router layout dengan SafeAreaProvider
+│   │   └── index.tsx                   # Layar utama responsif Native & Web Split-Pane
+│   ├── components/
+│   │   ├── AddReportModal.tsx          # Modal formulir + KeyboardAvoidingView + Reanimated
+│   │   ├── CustomMarker.tsx            # Marker peta 60 FPS (tracksViewChanges=false)
+│   │   ├── InteractiveMap.tsx          # Peta Native responsif + mapPadding + kontrol zoom
+│   │   ├── InteractiveMap.web.tsx      # Peta Web interaktif Esri Satellite Hybrid
+│   │   ├── ReportDetailCard.tsx        # Kartu detail laporan terpilih
+│   │   ├── SearchFilterBar.tsx         # Input pencarian RxJS + chip kategori memoized
+│   │   ├── SkeletonLoader.tsx          # SkeletonBox, MapHeaderSkeleton, ReportCardSkeleton
+│   │   ├── StatusBanner.tsx            # Banner animasi offline, syncing, izin & error
+│   │   └── WebMapView.tsx              # Komponen peta satelit Leaflet Esri World Imagery
+│   ├── data/
+│   │   └── dummyReports.ts             # Data awal laporan untuk bootstrap UI
+│   ├── hooks/
+│   │   ├── useLocationTracking.ts      # Pelacakan GPS kontinu + cleanup & JIT error handling
+│   │   ├── useNetworkSync.ts           # Pemantau NetInfo/Web + auto-flush antrean offline
+│   │   └── useReportSearch.ts          # Pipeline RxJS debounced search + catchError
+│   ├── services/
+│   │   ├── camera.ts                   # Layanan pengambilan foto kamera
+│   │   ├── checkStorage.ts             # Inspeksi direktori evidence lokal
+│   │   ├── fileStorage.ts              # Penyimpanan foto bukti terisolasi di scoped storage
+│   │   ├── location.ts                 # Pengambilan koordinat lokasi sekali pakai
+│   │   ├── offlineQueueStorage.ts      # Persistensi antrean offline + self-healing JSON
+│   │   ├── permissions.ts              # Permintaan izin kamera & lokasi Just-In-Time
+│   │   ├── reportSync.ts               # REST POST (strip reporterNik) & WebSocket stream
+│   │   └── secureStorage.ts            # Enkripsi Keychain/Keystore + fallback Web aman
+│   ├── store/
+│   │   ├── useAuthStore.ts             # Store kredensial terenkripsi & auto-hydration
+│   │   ├── useMapStore.ts              # Store lokasi & marker dengan validasi finit
+│   │   ├── useNetworkStore.ts          # Store jaringan, antrean tertunda & flushQueue
+│   │   └── useReportStore.ts           # Store daftar laporan immutable
+│   ├── types/
+│   │   ├── report.ts                   # Tipe ReportItem, ReportCategory, SeverityLevel
+│   │   └── styles.d.ts                 # Deklarasi modul CSS
+│   └── utils/
+│       ├── esriLeafletHtml.ts          # Template Leaflet Esri World Imagery + Hybrid Labels
+│       └── haversine.ts                # Kalkulasi jarak spasial Haversine + clamping
 ├── __tests__/
-│   ├── components/           # Integration tests UI (SearchFilterBar, StatusBanner,
-│   │                         # AddReportModal, SkeletonLoader)
-│   ├── hooks/                # Unit tests RxJS hook (useReportSearch)
-│   ├── services/             # Unit tests storage & sync (offlineQueueStorage, reportSync)
-│   ├── store/                # Unit tests Zustand stores (useAuth, useNetwork, useReport, useMap)
-│   └── utils/                # Unit tests matematika spasial (haversine)
+│   ├── components/                     # 4 integration test suite UI (17 test cases)
+│   ├── hooks/                          # 1 unit test suite RxJS (4 test cases)
+│   ├── services/                       # 2 unit test suite storage & sync (12 test cases)
+│   ├── store/                          # 4 unit test suite Zustand stores (18 test cases)
+│   └── utils/                          # 1 unit test suite spasial Haversine (4 test cases)
 ├── docs/
-│   └── AIK_ETHICS_AUDIT_REPORT.md
-├── app.json                  # Konfigurasi Expo, izin native, rotasi default, & EAS projectId
-├── eas.json                  # Profil Expo EAS Build (development, preview APK, production)
-├── jest.config.js            # Konfigurasi Jest preset jest-expo
-├── jest.setup.ts             # Mock modul native untuk automated testing
-└── .env.example              # Templat variabel environment tanpa kredensial asli
+│   ├── AIK_ETHICS_AUDIT_REPORT.md      # Laporan Audit Etika Rekayasa AIK
+│   └── assets/
+│       ├── civic-pulse-hero.svg        # Banner Hero animasi vektor (Bumi & Tangan Berdoa)
+│       └── pulse-divider.svg           # Pemisah bagian beranimasi gelombang EKG
+├── app.json                            # Konfigurasi Expo, izin native, rotasi, EAS projectId
+├── eas.json                            # Profil Expo EAS Build (development, preview APK, production)
+├── jest.config.js                      # Konfigurasi Jest preset jest-expo
+├── jest.setup.ts                       # Mock aman modul native untuk Jest
+├── tsconfig.json                       # Konfigurasi TypeScript Strict Mode
+├── .env.example                        # Templat placeholder environment variable
+└── .gitignore                          # Proteksi file sensitif (.env, keystore, build artifacts)
 ```
 
-### Tech Stack
+### Tech Stack Lengkap
 
-| Kategori | Teknologi & Paket |
-| :--- | :--- |
-| Framework & Routing | Expo SDK 58 (`~58.0.23`), React Native (`0.88.1`), React (`19.3.0`), Expo Router (`~58.0.30`) |
-| Bahasa & Type Safety | TypeScript (`~6.0.3`) Strict Mode (`"strict": true`, 0 `any`, 0 `@ts-ignore`) |
-| State Management | Zustand (`^5.1.0`) dengan pembaruan immutable dan explicit `lastError` state |
-| Reactive Programming | RxJS (`^7.8.2`) untuk debounced search stream dan error resilience (`catchError`) |
-| Animasi & Tata Letak | `react-native-reanimated` (`4.7.1`), `react-native-worklets`, `react-native-safe-area-context` |
-| Peta & Geospasial | `react-native-maps` (`1.29.11`) untuk Native, Leaflet 1.9.4 + Esri World Imagery Hybrid untuk Web |
-| Hardware & Storage | `expo-location`, `expo-image-picker`, `expo-file-system`, `expo-secure-store`, `@react-native-async-storage/async-storage`, `@react-native-community/netinfo` |
-| Automated Testing | Jest (`~30.5.2`), `jest-expo` (`~58.0.18`), `@testing-library/react-native` (`^14.1.1`), `react-test-renderer` (`19.3.0`) |
-| Build & Distribusi | Expo EAS Build (`eas.json` profil `preview` Android APK) |
+| Lapisan | Pustaka / Alat | Peran Utama |
+| :--- | :--- | :--- |
+| Core Framework | `expo` (`~58.0.23`), `react-native` (`0.88.1`), `expo-router` | Fondasi lintas platform Android, iOS, dan Web dengan file-based routing |
+| Language & Safety | `typescript` (`~6.0.3`, Strict Mode) | Penegakan tipe ketat (0 error, 0 `any`, 0 `@ts-ignore`) |
+| State & Reactivity | `zustand`, `rxjs` | State global immutable ber-selector granular dan debounced search stream |
+| Maps & Spatial | `react-native-maps`, Leaflet 1.9.4 + Esri World Imagery, `haversine.ts` | Peta interaktif Native & Web satelit hybrid + perhitungan jarak akurat |
+| Hardware & Security | `expo-secure-store`, `expo-location`, `expo-image-picker`, `expo-file-system` | Enkripsi hardware Keychain/Keystore, GPS kontinu, kamera/galeri JIT, scoped storage |
+| Offline & Network | `@react-native-community/netinfo`, `@react-native-async-storage/async-storage` | Deteksi status jaringan real-time dan persistensi antrean laporan offline |
+| Motion & Layout | `react-native-reanimated`, `react-native-safe-area-context` | Animasi 60 FPS UI-thread, safe area lintas orientasi, dan skeleton shimmer |
+| QA & Delivery | `jest`, `jest-expo`, `@testing-library/react-native`, Expo EAS Build | 12 test suite (55/55 test case lulus) dan kompilasi APK Android cloud |
 
----
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
 
-## Alur Lengkap Aplikasi (End-to-End Flow)
+## Perjalanan Pengembangan: Milestone 1 sampai Milestone 7
 
-```text
-[1. Startup & Auto-Hydration]
-  SafeAreaProvider (_layout.tsx)
-    -> useAuthStore.hydrateAuth()    [Keychain/Keystore via expo-secure-store]
-    -> useNetworkSync()              [Load AsyncStorage queue + NetInfo/Web listener]
-    -> SkeletonLoader tampil selama hidrasi awal (mencegah layout shift)
-          |
-          v
-[2. Lokasi GPS & Peta Interaktif]
-  useLocationTracking (JIT Permission + watchPositionAsync / watchPosition)
-    -> Native: MapView + CustomMarker (60 FPS) / InteractiveMap.tsx
-    -> Web   : WebMapView.tsx (Leaflet Esri World Imagery Satellite Hybrid)
-    -> Haversine (haversine.ts) menghitung jarak pelapor ke setiap titik laporan
-          |
-          v
-[3. Pencarian & Filter Reaktif (RxJS)]
-  SearchFilterBar.tsx (ketik kata kunci / pilih chip kategori)
-    -> useReportSearch.ts: Subject -> debounceTime(250) -> distinctUntilChanged
-       -> switchMap + catchError -> filteredReports + isSearching skeleton
-          |
-          v
-[4. Pembuatan Laporan & Proteksi Data]
-  FAB "+ Buat Laporan" (Reanimated withSpring) -> AddReportModal.tsx
-    -> Input NIK 16 digit (tersimpan terenkripsi di expo-secure-store)
-    -> Input judul, kategori, tingkat bahaya, deskripsi
-    -> Ambil/pilih foto bukti (JIT Permission) -> documentDirectory/evidence/
-          |
-          v
-[5. Pengiriman Real-Time & Graceful Offline Fallback]
-  +------------------------------+------------------------------------------+
-  | Kondisi ONLINE               | Kondisi OFFLINE / Kirim Gagal            |
-  +------------------------------+------------------------------------------+
-  | reportSync.ts:               | useNetworkStore.enqueueOfflineReport():  |
-  | - Hapus reporterNik (privasi)| - Simpan ke pendingQueue + AsyncStorage  |
-  | - POST /reports + Bearer     | - StatusBanner tampilkan badge tertunda  |
-  | - Terima update real-time    | - Saat koneksi pulih -> useNetworkSync   |
-  |   via WebSocket stream       |   otomatis panggil flushQueue()          |
-  +------------------------------+------------------------------------------+
-          |
-          v
-[6. Cleanup Resource (Zero Memory Leak)]
-  Unmount -> remove()/clearWatch() GPS | RxJS unsubscribe() & complete() |
-             WebSocket close() + clearTimeout() | removeEventListener() |
-             Reanimated cancelAnimation()
-```
+Klik masing-masing milestone di bawah ini untuk melihat rincian capaian teknis dan pembagian kontribusi setiap anggota tim:
 
-### Penjelasan Tahapan End-to-End
+<details>
+<summary><strong>Milestone 1 — Fondasi Proyek, State Management, LBS &amp; Peta Interaktif</strong></summary>
+<br />
 
-1. **Inisialisasi & Auto-Hydration**: Saat aplikasi pertama kali dibuka, `SafeAreaProvider` di `src/app/_layout.tsx` menyediakan metrik safe area untuk seluruh layar. `HomeScreen` (`src/app/index.tsx`) menjalankan `useAuthStore.hydrateAuth()` untuk memuat kredensial dan NIK terenkripsi dari hardware Keychain/Keystore (`expo-secure-store`), menjalankan `useNetworkSync()` untuk memuat antrean offline dari `offlineQueueStorage.ts` serta memasang pemantau jaringan (`NetInfo`/Web), dan menampilkan `SkeletonLoader` (`MapHeaderSkeleton`, `ReportCardSkeleton`) agar tidak terjadi *blank screen* maupun *layout shift* selama proses hidrasi awal.
-2. **Pelacakan Lokasi & Peta Interaktif**: `useLocationTracking.ts` memeriksa layanan GPS, meminta izin lokasi secara *Just-In-Time* (JIT), dan melacak koordinat pengguna secara kontinu (`watchPositionAsync` di Native / `watchPosition` di Web) dengan koordinat fallback Malang apabila akses ditolak. Peta ditampilkan melalui `MapView`/`InteractiveMap.tsx` di Native atau `WebMapView.tsx`/`InteractiveMap.web.tsx` (Leaflet Esri World Imagery Satellite Hybrid) di Web, disertai perhitungan jarak Haversine (`haversine.ts`).
-3. **Pencarian & Pemfilteran Reaktif (RxJS)**: Input kata kunci pada `SearchFilterBar.tsx` dialirkan ke pipeline RxJS di `useReportSearch.ts` (`Subject` -> `debounceTime(250)` -> `distinctUntilChanged` -> `switchMap` + `catchError`), kemudian dipadukan dengan memoized filter kategori di `index.tsx` sehingga penyaringan berjalan mulus pada 60 FPS tanpa membebani render UI.
-4. **Pembuatan Laporan & Keamanan Data**: Pengguna menekan tombol FAB `+ Buat Laporan` (dengan mikro-interaksi spring Reanimated) untuk membuka `AddReportModal.tsx`. Pengguna mengisi NIK 16 digit, judul, kategori, tingkat bahaya, dan deskripsi, lalu dapat mengambil foto bukti lewat kamera atau galeri (izin JIT) yang disalin secara terisolasi ke `${documentDirectory}evidence/`. Kredensial NIK disimpan terenkripsi via `useAuthStore.saveCredentials()` ke `expo-secure-store`.
-5. **Pengiriman Real-Time & Graceful Offline Fallback**:
-   - **Saat Online**: Laporan dikirim melalui `syncReportToServer` di `src/services/reportSync.ts` yang secara eksplisit menghapus `reporterNik` dari payload publik demi privasi warga, sementara laporan baru dari warga lain diterima secara real-time melalui WebSocket stream (`subscribeToReportStream`).
-   - **Saat Offline atau Pengiriman Gagal**: Laporan masuk ke `pendingQueue` pada `useNetworkStore.ts` dan disimpan persisten melalui `offlineQueueStorage.ts` (`AsyncStorage` di Native / `localStorage` di Web) dengan pencatatan `retryCount` dan `lastSyncError`. `StatusBanner.tsx` segera menampilkan status offline serta jumlah laporan tertunda.
-   - **Saat Koneksi Pulih**: `useNetworkSync.ts` mendeteksi transisi ke status online dan secara otomatis memicu `flushQueue()` untuk menyinkronkan seluruh antrean tertunda secara aman tanpa kehilangan data.
-6. **Pembersihan Resource (Zero Memory Leak)**: Pada saat komponen unmount, seluruh watcher lokasi (`remove()` / `clearWatch()`), subscription RxJS (`unsubscribe()` dan `subject.complete()`), koneksi WebSocket beserta timer reconnect, listener `NetInfo` dan `window.removeEventListener('message' | 'online' | 'offline')`, serta animasi Reanimated (`cancelAnimation`) dibersihkan sepenuhnya.
-
----
-
-## Rincian Pekerjaan Tiap Anggota (Milestone 1 sampai Milestone 7)
-
-### Milestone 1 — Fondasi Proyek, State Management, LBS & Peta Interaktif
-- **Achmad Althof Avisena**: Inisialisasi proyek Expo dan TypeScript Strict Mode, perancangan arsitektur folder `src/`, instalasi dependensi inti (`zustand`, `react-native-maps`, `expo-location`), fondasi store Zustand, serta integrasi awal LBS dan peta.
-- **Adam Al Ghonniy Soetejoe**: Pengembangan hook pelacakan lokasi GPS (`src/hooks/useLocationTracking.ts`) dan utilitas komputasi jarak spasial berbasis rumus Haversine (`src/utils/haversine.ts`).
+- **Achmad Althof Avisena**: Inisialisasi proyek Expo dan konfigurasi TypeScript Strict Mode, perancangan struktur arsitektur folder `src/`, instalasi dependensi inti (`zustand`, `react-native-maps`, `expo-location`), fondasi store Zustand, serta integrasi awal LBS dan peta.
+- **Adam Al Ghonniy Soetejoe**: Pengembangan custom hook pelacakan lokasi GPS (`src/hooks/useLocationTracking.ts`) dan utilitas komputasi jarak spasial berbasis rumus Haversine (`src/utils/haversine.ts`).
 - **Bagti Putra Pratama**: Perancangan tipe data laporan (`src/types/report.ts`), data awal (`src/data/dummyReports.ts`), refactoring `src/store/useReportStore.ts`, pembuatan komponen `CustomMarker.tsx`, `ReportDetailCard.tsx`, `AddReportModal.tsx`, serta integrasi halaman utama `src/app/index.tsx` termasuk fallback Web.
 
-### Milestone 2 — Offline-First, Hardware-Backed Secure Storage & Just-In-Time Permissions
-- **Achmad Althof Avisena**: Integrasi enkripsi hardware Keychain/Keystore via `expo-secure-store` (`src/services/secureStorage.ts`) dan pembuatan `src/store/useAuthStore.ts` dengan mekanisme auto-hydration (`hydrateAuth`, `saveCredentials`, `clearCredentials`) untuk keamanan NIK serta sesi pelapor.
-- **Adam Al Ghonniy Soetejoe**: Implementasi Runtime Permissions berbasis *Just-In-Time* (kamera, galeri, lokasi) pada `src/services/permissions.ts`, `camera.ts`, `location.ts`, dan isolasi penyimpanan foto bukti di scoped storage lokal (`src/services/fileStorage.ts` / `${documentDirectory}evidence/`).
-- **Bagti Putra Pratama**: Integrasi input NIK 16 digit dan unggah foto bukti pada `src/components/AddReportModal.tsx`, serta pembuatan `src/components/StatusBanner.tsx` untuk menampilkan peringatan izin ditolak beserta pintasan `Buka Pengaturan`.
+</details>
 
-### Milestone 3 — RxJS Pipeline, Real-Time Stream & Graceful Offline Fallbacks
-- **Achmad Althof Avisena**: Implementasi Graceful Offline Fallbacks melalui `src/services/offlineQueueStorage.ts`, `src/store/useNetworkStore.ts` (antrean persisten, `retryCount`, `flushQueue`), dan `src/hooks/useNetworkSync.ts` (deteksi jaringan `NetInfo`/Web + auto-sync), serta integrasi status jaringan pada `StatusBanner.tsx` dan `src/app/index.tsx`.
+<details>
+<summary><strong>Milestone 2 — Offline-First, Hardware-Backed Secure Storage &amp; Just-In-Time Permissions</strong></summary>
+<br />
+
+- **Achmad Althof Avisena**: Integrasi enkripsi berbasis hardware Keychain/Keystore melalui `expo-secure-store` (`src/services/secureStorage.ts`) serta pembuatan `src/store/useAuthStore.ts` dengan mekanisme auto-hydration (`hydrateAuth`, `saveCredentials`, `clearCredentials`) untuk keamanan NIK dan sesi pelapor.
+- **Adam Al Ghonniy Soetejoe**: Implementasi Runtime Permissions berbasis *Just-In-Time* (kamera, galeri, lokasi) pada `src/services/permissions.ts`, `camera.ts`, dan `location.ts`, serta isolasi penyimpanan foto bukti pada *scoped storage* lokal (`src/services/fileStorage.ts` / `${documentDirectory}evidence/`).
+- **Bagti Putra Pratama**: Integrasi input NIK 16 digit dan fitur unggah foto bukti pada `src/components/AddReportModal.tsx`, serta pembuatan `src/components/StatusBanner.tsx` untuk menampilkan peringatan izin ditolak beserta pintasan ke pengaturan perangkat.
+
+</details>
+
+<details>
+<summary><strong>Milestone 3 — RxJS Pipeline, Real-Time Stream &amp; Graceful Offline Fallbacks</strong></summary>
+<br />
+
+- **Achmad Althof Avisena**: Implementasi *Graceful Offline Fallbacks* melalui `src/services/offlineQueueStorage.ts`, `src/store/useNetworkStore.ts` (antrean persisten, `retryCount`, `flushQueue`), dan `src/hooks/useNetworkSync.ts` (deteksi jaringan `NetInfo`/Web + auto-sync), serta integrasi status jaringan pada `StatusBanner.tsx` dan `src/app/index.tsx`.
 - **Adam Al Ghonniy Soetejoe**: Implementasi pipeline pencarian reaktif RxJS (`src/hooks/useReportSearch.ts` dengan `debounceTime`, `distinctUntilChanged`, `switchMap`), layanan sinkronisasi real-time WebSocket & REST API (`src/services/reportSync.ts`), konfigurasi `.env.example`, serta pemetaan koordinat lintas platform (`InteractiveMap.tsx`, `InteractiveMap.web.tsx`, `WebMapView.tsx`).
-- **Bagti Putra Pratama**: Pembuatan komponen `src/components/SearchFilterBar.tsx` (collapsible search dan filter chip kategori), penyelarasan `StatusBanner.tsx`, serta optimasi awal rendering marker peta 60 FPS (`CustomMarker.tsx`).
+- **Bagti Putra Pratama**: Pembuatan komponen `src/components/SearchFilterBar.tsx` (collapsible search bar & chip filter kategori), penyelarasan `StatusBanner.tsx`, dan optimasi awal rendering marker peta 60 FPS (`CustomMarker.tsx`).
 
-### Milestone 4 — Advanced UI Polish, Animations & Responsiveness
-- **Achmad Althof Avisena**: Setup `react-native-safe-area-context` dan `react-native-reanimated`, implementasi `SafeAreaProvider` (`src/app/_layout.tsx`) dan `SafeAreaView` (`src/app/index.tsx`), penguatan `KeyboardAvoidingView` + `ScrollView` pada `AddReportModal.tsx`, serta pembuatan komponen reusable `src/components/SkeletonLoader.tsx` (`SkeletonBox`, `MapHeaderSkeleton`, `ReportCardSkeleton`).
-- **Bagti Putra Pratama**: Implementasi tata letak Flexbox responsif berbasis `useWindowDimensions` (Portrait/Landscape pada `src/app/index.tsx` dan `AddReportModal.tsx`) serta mikro-interaksi dan animasi 60 FPS berbasis `react-native-reanimated` pada tombol FAB, `StatusBanner.tsx`, dan `AddReportModal.tsx`.
-- **Adam Al Ghonniy Soetejoe**: Konfigurasi rotasi layar `"default"` di `app.json`, penyesuaian responsivitas peta Native (`src/components/InteractiveMap.tsx`), penyambungan loading state (`useLocationTracking`, `useReportSearch`, `reportSync`) ke `SkeletonLoader`, serta penambahan atribut aksesibilitas inklusif (`accessibilityRole`, `accessibilityLabel`, `accessibilityState`, `hitSlop`).
+</details>
 
-### Milestone 5 — AI Vibe Coding Refactoring, 16ms Profiling (60 FPS) & Memory Leak Audit
-- **Achmad Althof Avisena**: Refaktorisasi arsitektur dan Audit Check 1 (Explicit Error Handling) pada `secureStorage.ts`, `offlineQueueStorage.ts` (runtime type guard dan self-healing JSON korup), seluruh store Zustand (`lastError`, reset flag di blok `finally`, pembaruan immutable), serta cleanup listener `NetInfo`/Web dengan guard `isMounted` di `useNetworkSync.ts`.
-- **Adam Al Ghonniy Soetejoe**: Audit Check 3 (Zero Memory Leak) dan Check 1 (Hardware/Stream Error Handling) melalui cleanup terjamin watcher GPS di `useLocationTracking.ts`, cleanup `unsubscribe`/`complete` + `catchError` RxJS di `useReportSearch.ts`, cleanup WebSocket idempoten di `reportSync.ts`, serta proteksi kamera Native dan cleanup listener `postMessage` pada modul peta.
-- **Bagti Putra Pratama**: Profiling performa 16-Millisecond Mandate (60 FPS) dan Audit Check 2 (Graceful Fallbacks) melalui `React.memo`, `useMemo`, `useCallback`, selector Zustand granular pada `src/app/index.tsx` dan komponen UI, `cancelAnimation` saat unmount, penyelarasan dimensi `SkeletonLoader.tsx` (*zero layout shift*), serta fallback informatif untuk error dan hasil pencarian kosong.
+<details>
+<summary><strong>Milestone 4 — Advanced UI Polish, Animations &amp; Responsiveness</strong></summary>
+<br />
 
-### Milestone 6 — Automated Testing & Standalone EAS Build Generation
+- **Achmad Althof Avisena**: Setup `react-native-safe-area-context` dan `react-native-reanimated`, implementasi `SafeAreaProvider` (`src/app/_layout.tsx`) dan `SafeAreaView` (`src/app/index.tsx`), penguatan `KeyboardAvoidingView` + `ScrollView` pada `AddReportModal.tsx`, serta pembuatan komponen `src/components/SkeletonLoader.tsx` (`SkeletonBox`, `MapHeaderSkeleton`, `ReportCardSkeleton`).
+- **Bagti Putra Pratama**: Implementasi tata letak Flexbox responsif berbasis `useWindowDimensions` (Portrait/Landscape pada `src/app/index.tsx` dan `AddReportModal.tsx`, split-pane Web, serta peta satelit Esri World Imagery) beserta mikro-interaksi dan animasi 60 FPS berbasis `react-native-reanimated` pada tombol FAB, `StatusBanner.tsx`, dan `AddReportModal.tsx`.
+- **Adam Al Ghonniy Soetejoe**: Konfigurasi rotasi layar `"default"` di `app.json`, penyesuaian responsivitas peta Native (`src/components/InteractiveMap.tsx` dengan `mapPadding` dan kontrol zoom adaptif), penyambungan state loading (`useLocationTracking`, `useReportSearch`, `reportSync`) ke `SkeletonLoader`, serta penambahan atribut aksesibilitas inklusif (`accessibilityRole`, `accessibilityLabel`, `accessibilityState`, `hitSlop`).
+
+</details>
+
+<details>
+<summary><strong>Milestone 5 — AI Vibe Coding Refactoring, 16ms Profiling (60 FPS) &amp; Memory Leak Audit</strong></summary>
+<br />
+
+- **Achmad Althof Avisena**: Refaktorisasi arsitektur & *Architect's Audit Protocol Check 1* (Explicit Error Handling) pada `secureStorage.ts`, `offlineQueueStorage.ts` (runtime type guard & *self-healing* JSON korup), seluruh store Zustand (`lastError`, reset flag di blok `finally`, pembaruan immutable), serta cleanup listener `NetInfo`/Web dengan guard `isMounted` di `useNetworkSync.ts`.
+- **Adam Al Ghonniy Soetejoe**: *Audit Check 3* (Zero Memory Leak) & *Check 1* (Hardware/Stream Error Handling) melalui cleanup terjamin watcher GPS di `useLocationTracking.ts`, cleanup `unsubscribe`/`complete` + `catchError` RxJS di `useReportSearch.ts`, cleanup WebSocket idempoten di `reportSync.ts`, serta proteksi kamera Native dan cleanup listener `postMessage` pada modul peta.
+- **Bagti Putra Pratama**: Profiling performa *16-Millisecond Mandate* (60 FPS) & *Audit Check 2* (Graceful Fallbacks) melalui `React.memo`, `useMemo`, `useCallback`, selector Zustand granular pada `src/app/index.tsx` dan komponen UI, `cancelAnimation` saat unmount, penyelarasan dimensi `SkeletonLoader.tsx` (*zero layout shift*), serta fallback informatif untuk error dan hasil pencarian kosong.
+
+</details>
+
+<details>
+<summary><strong>Milestone 6 — Automated Testing (12 Suites / 55 Tests) &amp; Standalone EAS Build Generation</strong></summary>
+<br />
+
 - **Achmad Althof Avisena**: Setup environment Jest + `jest-expo` + `jest.setup.ts` (mocking modul native), penulisan 5 unit test suite (24 test case) untuk seluruh store Zustand dan `offlineQueueStorage`, konfigurasi `eas.json` (profil `preview` APK Android), pembaruan `android.package` (`com.civicpulse.app`) di `app.json`, serta eksekusi kompilasi APK Android via Expo EAS Build.
 - **Adam Al Ghonniy Soetejoe**: Penulisan 3 unit test suite (14 test case) untuk kalkulasi spasial `haversine.test.ts`, pipeline RxJS `useReportSearch.test.ts`, dan sinkronisasi `reportSync.test.ts` (termasuk `MockWebSocket` bertipe ketat dan verifikasi penghapusan `reporterNik`).
-- **Bagti Putra Pratama**: Penulisan 4 integration test suite UI (17 test case) menggunakan `@testing-library/react-native` pada `SearchFilterBar.test.tsx`, `StatusBanner.test.tsx`, `AddReportModal.test.tsx`, dan `SkeletonLoader.test.tsx` sehingga total mencapai **12/12 suite dan 55/55 test case lulus 100%**.
+- **Bagti Putra Pratama**: Penulisan 4 integration test suite UI (17 test case) menggunakan `@testing-library/react-native` pada `SearchFilterBar.test.tsx`, `StatusBanner.test.tsx`, `AddReportModal.test.tsx`, dan `SkeletonLoader.test.tsx` (total **12/12 suite, 55/55 test case lulus 100%** tanpa open handle).
 
-### Milestone 7 — Final System Integration, AIK Report & Application Expo
-- **Achmad Althof Avisena**: Audit keamanan repositori final (0 hardcoded credentials/secrets, penguatan `.gitignore`), penyusunan Laporan Audit Etika Rekayasa AIK (`docs/AIK_ETHICS_AUDIT_REPORT.md` berbasis pilar Ikhlas, Itqan, dan Amanah), sinkronisasi `projectId` EAS di `app.json`, finalisasi `README.md`, serta pemaparan arsitektur & keamanan saat demo final.
-- **Adam Al Ghonniy Soetejoe**: Verifikasi integrasi akhir modul spasial, sensor GPS, pencarian RxJS, dan real-time stream serta demonstrasi teknis fitur hardware dan jaringan pada sesi Live Demo.
-- **Bagti Putra Pratama**: Verifikasi integrasi akhir antarmuka lintas orientasi, performa animasi 60 FPS, graceful fallbacks, serta demonstrasi pengalaman pengguna (UX) pada sesi Live Demo.
+</details>
 
----
+<details>
+<summary><strong>Milestone 7 — Final System Integration, AIK Report &amp; Application Expo</strong></summary>
+<br />
 
-## Panduan Instalasi, Menjalankan Aplikasi, Pengujian & Build APK
+- **Achmad Althof Avisena**: Audit keamanan repositori final (0 *hardcoded credentials/secrets*, penguatan `.gitignore`), penyusunan Laporan Audit Etika Rekayasa AIK (`docs/AIK_ETHICS_AUDIT_REPORT.md` berbasis pilar Ikhlas, Itqan, Amanah), sinkronisasi `projectId` EAS di `app.json`, finalisasi dokumentasi `README.md` beranimasi, serta pemaparan arsitektur & keamanan saat demo final.
+- **Adam Al Ghonniy Soetejoe**: Verifikasi integrasi akhir modul spasial, sensor GPS, pencarian RxJS, dan real-time stream serta demonstrasi teknis fitur hardware/jaringan pada sesi *Live Demo*.
+- **Bagti Putra Pratama**: Verifikasi integrasi akhir antarmuka lintas orientasi, performa animasi 60 FPS, *graceful fallbacks*, serta demonstrasi pengalaman pengguna (UX) pada sesi *Live Demo*.
 
-### 1. Clone Repositori & Instal Dependensi
+</details>
+
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
+
+## Tim Pengembang (Kelompok 6)
+
+| Nama Lengkap | NIM | Peran |
+| :--- | :--- | :--- |
+| Achmad Althof Avisena | 202410370110306 | Lead System Architect & Security Engineer |
+| Bagti Putra Pratama | 202410370110330 | Lead Frontend & Performance Specialist |
+| Adam Al Ghonniy Soetejoe | 202410370110329 | Lead Hardware & Spatial/Network Engineer |
+
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
+
+## Panduan Instalasi, Verifikasi Kualitas, APK Android & Laporan AIK
+
+### 1. Instalasi & Konfigurasi Lokal
 
 ```bash
 git clone https://github.com/Bagti330/Mobile-project.git
 cd Mobile-project
 npm install
-```
-
-### 2. Konfigurasi Environment Variable
-
-Salin file templat `.env.example` menjadi `.env`:
-
-```bash
 cp .env.example .env
 ```
 
-Sesuaikan nilai variabel di `.env`:
+Sesuaikan endpoint backend dan WebSocket pada file `.env` (file `.env` dan `.env.local` otomatis diabaikan oleh `.gitignore`):
 
 ```env
 EXPO_PUBLIC_API_URL=https://your-api.example.com
 EXPO_PUBLIC_REPORTS_WS_URL=wss://your-api.example.com/reports/stream
 ```
 
-Catatan: `.env` dan `.env.local` telah terdaftar di `.gitignore` agar kredensial lokal tidak pernah ter-commit ke repositori.
-
-### 3. Menjalankan Aplikasi
+### 2. Menjalankan Aplikasi
 
 ```bash
 npx expo start
 ```
 
-Untuk langsung membuka target platform tertentu:
+Target platform spesifik:
 
 ```bash
 npm run android
@@ -227,36 +359,33 @@ npm run ios
 npm run web
 ```
 
-### 4. Pemeriksaan Tipe TypeScript & Automated Testing
+### 3. Verifikasi Kualitas & Automated Testing
 
 ```bash
 npx tsc --noEmit
 npm test -- --detectOpenHandles
 ```
 
-#### Ringkasan Hasil Verifikasi Terakhir
-
-| Pemeriksaan | Hasil | Detail |
+| Indikator Verifikasi | Hasil | Keterangan |
 | :--- | :--- | :--- |
-| TypeScript Strict (`npx tsc --noEmit`) | Lulus (0 error) | 0 error pada `src/`, `__tests__/`, dan `jest.setup.ts`; 0 `any`, 0 `@ts-ignore` |
-| Jest Suite (`npm test -- --detectOpenHandles`) | Lulus 100% | **12 / 12 test suites** dan **55 / 55 test cases** lulus tanpa open handle |
-| Repository Security Audit | Bersih | 0 hardcoded API keys, tokens, passwords, atau NIK asli |
+| TypeScript Strict (`npx tsc --noEmit`) | **0 Error** | Seluruh `src/`, `__tests__/`, dan `jest.setup.ts` lolos tanpa `any` maupun `@ts-ignore` |
+| Automated Test Suite (`npm test -- --detectOpenHandles`) | **12/12 Suites, 55/55 Tests Lulus** | 100% lulus tanpa error maupun warning *open handle* |
+| Repository Security Audit | **0 Hardcoded Secrets** | Bebas API key, token, password, dan NIK asli; `.gitignore` memblokir `.env` & keystore |
+| Performa & Cleanup | **60 FPS & Zero Memory Leak** | Memoization menyeluruh, `tracksViewChanges={false}`, dan cleanup seluruh listener/animasi |
 
-### 5. Build & Distribusi APK Android (Expo EAS Build)
+### 4. Rilis APK Android (Expo EAS Build) & Laporan Audit AIK
 
-Konfigurasi profil `preview` pada `eas.json` menghasilkan file APK Android (`android.buildType: "apk"`, package `com.civicpulse.app`) yang dapat langsung diinstal pada perangkat Android.
-
-- **Tautan EAS Build Preview APK Android**: https://expo.dev/accounts/thvtzy/projects/civic-pulse/builds/b49989c5-c40d-4ebe-beb4-b40521953cdc
+- **Unduh EAS Build Preview APK Android**: [Civic Pulse Android APK (EAS Preview Build)](https://expo.dev/accounts/thvtzy/projects/civic-pulse/builds/b49989c5-c40d-4ebe-beb4-b40521953cdc)
 - **Perintah Build Ulang Cloud EAS**:
 
 ```bash
 npx eas-cli@latest build --platform android --profile preview
 ```
 
----
+- **Dokumentasi Audit Etika Rekayasa Perangkat Lunak**: [Laporan Audit Etika Rekayasa AIK — Civic Pulse](./docs/AIK_ETHICS_AUDIT_REPORT.md)
 
-## Dokumentasi Audit Etika Rekayasa (AIK)
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
 
-Laporan formal Audit Etika Rekayasa Perangkat Lunak berbasis nilai **Ikhlas**, **Itqan**, dan **Amanah** beserta tabel bukti kepatuhan teknis dapat dibaca secara lengkap pada dokumen berikut:
-
-- [Laporan Audit Etika Rekayasa Perangkat Lunak (AIK) — Civic Pulse](docs/AIK_ETHICS_AUDIT_REPORT.md)
+<div align="center">
+  <sub><strong>Civic Pulse</strong> &mdash; Kelompok 6 &mdash; Ikhlas &middot; Itqan &middot; Amanah</sub>
+</div>
