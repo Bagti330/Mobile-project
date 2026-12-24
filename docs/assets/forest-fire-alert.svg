@@ -1,0 +1,296 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="Simulasi Darurat Kebakaran Hutan — Civic Pulse">
+  <defs>
+    <clipPath id="cardClip">
+      <rect x="0" y="0" width="1200" height="360" rx="18" />
+    </clipPath>
+
+    <linearGradient id="fireSkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0B1120" />
+      <stop offset="38%" stop-color="#1E0B14" />
+      <stop offset="72%" stop-color="#450A0A" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </linearGradient>
+
+    <radialGradient id="blazeGlowLeft" cx="28%" cy="92%" r="48%">
+      <stop offset="0%" stop-color="#F97316" stop-opacity="0.72" />
+      <stop offset="42%" stop-color="#DC2626" stop-opacity="0.44" />
+      <stop offset="78%" stop-color="#7F1D1D" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#0B1120" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="blazeGlowRight" cx="76%" cy="90%" r="50%">
+      <stop offset="0%" stop-color="#EF4444" stop-opacity="0.78" />
+      <stop offset="45%" stop-color="#DC2626" stop-opacity="0.45" />
+      <stop offset="80%" stop-color="#7F1D1D" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#0B1120" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="flameOuterGrad" x1="50%" y1="100%" x2="50%" y2="0%">
+      <stop offset="0%" stop-color="#B91C1C" />
+      <stop offset="45%" stop-color="#DC2626" />
+      <stop offset="80%" stop-color="#EF4444" />
+      <stop offset="100%" stop-color="#F97316" stop-opacity="0.88" />
+    </linearGradient>
+
+    <linearGradient id="flameMidGrad" x1="50%" y1="100%" x2="50%" y2="0%">
+      <stop offset="0%" stop-color="#DC2626" />
+      <stop offset="50%" stop-color="#EF4444" />
+      <stop offset="85%" stop-color="#F97316" />
+      <stop offset="100%" stop-color="#FACC15" stop-opacity="0.9" />
+    </linearGradient>
+
+    <linearGradient id="flameCoreGrad" x1="50%" y1="100%" x2="50%" y2="0%">
+      <stop offset="0%" stop-color="#F97316" />
+      <stop offset="55%" stop-color="#FACC15" />
+      <stop offset="100%" stop-color="#FDE047" />
+    </linearGradient>
+
+    <linearGradient id="groundGlowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#EF4444" stop-opacity="0.75" />
+      <stop offset="45%" stop-color="#991B1B" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#090D16" stop-opacity="1" />
+    </linearGradient>
+
+    <filter id="fireBlur" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="smokeBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12" />
+    </filter>
+
+    <filter id="alertGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <style>
+      .sky-pulse {
+        animation: skyBreathe 3.2s ease-in-out infinite;
+      }
+      .sky-pulse-alt {
+        animation: skyBreathe 2.7s ease-in-out 0.9s infinite;
+      }
+      .flame-a {
+        transform-box: fill-box;
+        transform-origin: center bottom;
+        animation: flickerA 1.65s ease-in-out infinite;
+      }
+      .flame-b {
+        transform-box: fill-box;
+        transform-origin: center bottom;
+        animation: flickerB 1.95s ease-in-out 0.35s infinite;
+      }
+      .flame-c {
+        transform-box: fill-box;
+        transform-origin: center bottom;
+        animation: flickerC 1.45s ease-in-out 0.7s infinite;
+      }
+      .flame-d {
+        transform-box: fill-box;
+        transform-origin: center bottom;
+        animation: flickerA 2.2s ease-in-out 1.05s infinite;
+      }
+      .ember-1 {
+        animation: emberUpA 3.6s linear infinite;
+      }
+      .ember-2 {
+        animation: emberUpB 4.2s linear 0.6s infinite;
+      }
+      .ember-3 {
+        animation: emberUpA 3.1s linear 1.3s infinite;
+      }
+      .ember-4 {
+        animation: emberUpB 4.8s linear 2.0s infinite;
+      }
+      .ember-5 {
+        animation: emberUpA 3.9s linear 2.6s infinite;
+      }
+      .smoke-drift-1 {
+        animation: smokeRise 7.5s ease-in-out infinite;
+      }
+      .smoke-drift-2 {
+        animation: smokeRise 9.0s ease-in-out 2.5s infinite;
+      }
+      .smoke-drift-3 {
+        animation: smokeRise 8.2s ease-in-out 4.8s infinite;
+      }
+      .sonar-1 {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: sonarWave 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+      }
+      .sonar-2 {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: sonarWave 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) 1.3s infinite;
+      }
+      .alert-blink {
+        animation: blinkRed 1.4s ease-in-out infinite;
+      }
+
+      @keyframes skyBreathe {
+        0%, 100% { opacity: 0.78; }
+        50% { opacity: 1; }
+      }
+      @keyframes flickerA {
+        0%, 100% { transform: scaleY(0.92) skewX(-2deg); opacity: 0.92; }
+        35% { transform: scaleY(1.12) skewX(3deg); opacity: 1; }
+        70% { transform: scaleY(0.98) skewX(-3deg); opacity: 0.88; }
+      }
+      @keyframes flickerB {
+        0%, 100% { transform: scaleY(1.06) skewX(2.5deg); opacity: 0.96; }
+        40% { transform: scaleY(0.88) skewX(-3deg); opacity: 0.84; }
+        75% { transform: scaleY(1.14) skewX(1.5deg); opacity: 1; }
+      }
+      @keyframes flickerC {
+        0%, 100% { transform: scaleY(0.96) skewX(1.5deg); opacity: 0.9; }
+        50% { transform: scaleY(1.18) skewX(-3.5deg); opacity: 1; }
+      }
+      @keyframes emberUpA {
+        0% { transform: translate(0px, 0px) scale(1); opacity: 0; }
+        15% { opacity: 0.95; }
+        65% { opacity: 0.78; }
+        100% { transform: translate(26px, -210px) scale(0.45); opacity: 0; }
+      }
+      @keyframes emberUpB {
+        0% { transform: translate(0px, 0px) scale(1); opacity: 0; }
+        18% { opacity: 0.9; }
+        65% { opacity: 0.7; }
+        100% { transform: translate(-24px, -230px) scale(0.4); opacity: 0; }
+      }
+      @keyframes smokeRise {
+        0% { transform: translate(0px, 24px) scale(0.95); opacity: 0.16; }
+        50% { transform: translate(18px, -18px) scale(1.08); opacity: 0.36; }
+        100% { transform: translate(34px, -58px) scale(1.18); opacity: 0.12; }
+      }
+      @keyframes sonarWave {
+        0% { transform: scale(0.5); opacity: 0.95; }
+        100% { transform: scale(2.8); opacity: 0; }
+      }
+      @keyframes blinkRed {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 1; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <rect x="0" y="0" width="1200" height="360" fill="url(#fireSkyGrad)" />
+    <rect class="sky-pulse" x="0" y="0" width="1200" height="360" fill="url(#blazeGlowLeft)" />
+    <rect class="sky-pulse-alt" x="0" y="0" width="1200" height="360" fill="url(#blazeGlowRight)" />
+
+    <g opacity="0.07" stroke="#EF4444" stroke-width="1">
+      <line x1="0" y1="72" x2="1200" y2="72" />
+      <line x1="0" y1="144" x2="1200" y2="144" />
+      <line x1="0" y1="216" x2="1200" y2="216" />
+      <line x1="0" y1="288" x2="1200" y2="288" />
+      <line x1="150" y1="0" x2="150" y2="360" />
+      <line x1="350" y1="0" x2="350" y2="360" />
+      <line x1="550" y1="0" x2="550" y2="360" />
+      <line x1="750" y1="0" x2="750" y2="360" />
+      <line x1="950" y1="0" x2="950" y2="360" />
+      <line x1="1100" y1="0" x2="1100" y2="360" />
+    </g>
+
+    <g filter="url(#smokeBlur)">
+      <ellipse class="smoke-drift-1" cx="240" cy="145" rx="145" ry="48" fill="#1C1917" />
+      <ellipse class="smoke-drift-2" cx="560" cy="128" rx="185" ry="54" fill="#0F172A" />
+      <ellipse class="smoke-drift-3" cx="870" cy="140" rx="165" ry="52" fill="#1C1917" />
+      <ellipse class="smoke-drift-1" cx="1090" cy="158" rx="120" ry="44" fill="#1C1917" />
+    </g>
+
+    <g fill="#1C1917" opacity="0.88">
+      <path d="M 0 360 L 0 260 L 32 195 L 54 240 L 76 175 L 106 248 L 132 188 L 160 250 L 188 164 L 222 246 L 252 192 L 284 252 L 320 172 L 352 242 L 386 198 L 418 250 L 452 162 L 490 245 L 522 188 L 558 248 L 594 176 L 628 244 L 664 190 L 700 246 L 736 168 L 774 246 L 808 186 L 842 248 L 878 172 L 916 244 L 950 184 L 988 248 L 1026 166 L 1066 246 L 1102 188 L 1140 244 L 1172 182 L 1200 248 L 1200 360 Z" />
+    </g>
+
+    <g filter="url(#fireBlur)">
+      <path class="flame-a" d="M 30 360 C 26 290, 58 240, 82 204 C 98 246, 128 228, 134 274 C 154 236, 178 214, 198 256 C 218 286, 224 328, 222 360 Z" fill="url(#flameOuterGrad)" />
+      <path class="flame-b" d="M 206 360 C 204 282, 244 218, 280 174 C 296 226, 330 212, 344 262 C 362 222, 390 198, 408 246 C 424 286, 428 326, 426 360 Z" fill="url(#flameOuterGrad)" />
+      <path class="flame-c" d="M 410 360 C 406 292, 444 226, 476 182 C 498 232, 526 218, 542 268 C 562 224, 594 194, 616 242 C 632 284, 636 326, 634 360 Z" fill="url(#flameOuterGrad)" />
+      <path class="flame-d" d="M 620 360 C 618 286, 656 214, 692 172 C 712 226, 744 206, 760 258 C 782 222, 812 196, 834 246 C 850 284, 852 328, 850 360 Z" fill="url(#flameOuterGrad)" />
+      <path class="flame-b" d="M 836 360 C 834 280, 874 206, 912 162 C 932 218, 966 204, 982 256 C 1004 214, 1036 186, 1062 238 C 1078 280, 1082 326, 1080 360 Z" fill="url(#flameOuterGrad)" />
+      <path class="flame-a" d="M 1054 360 C 1052 292, 1084 228, 1118 188 C 1138 232, 1166 222, 1184 268 C 1194 294, 1200 326, 1200 360 Z" fill="url(#flameOuterGrad)" />
+    </g>
+
+    <g fill="#090D16">
+      <path d="M 18 360 L 42 292 L 26 292 L 48 242 L 34 242 L 56 188 L 78 242 L 64 242 L 86 292 L 70 292 L 94 360 Z" />
+      <path d="M 122 360 L 148 286 L 130 286 L 154 228 L 138 228 L 164 166 L 190 228 L 174 228 L 198 286 L 180 286 L 206 360 Z" />
+      <path d="M 288 360 L 312 294 L 296 294 L 318 242 L 304 242 L 326 190 L 348 242 L 334 242 L 356 294 L 340 294 L 364 360 Z" />
+      <path d="M 484 360 L 508 290 L 492 290 L 516 234 L 500 234 L 524 176 L 548 234 L 532 234 L 556 290 L 540 290 L 564 360 Z" />
+      <path d="M 702 360 L 728 288 L 710 288 L 734 232 L 718 232 L 744 172 L 770 232 L 754 232 L 778 288 L 760 288 L 786 360 Z" />
+      <path d="M 964 360 L 988 294 L 972 294 L 994 240 L 980 240 L 1002 186 L 1024 240 L 1010 240 L 1032 294 L 1016 294 L 1040 360 Z" />
+      <path d="M 1094 360 L 1118 288 L 1102 288 L 1126 230 L 1110 230 L 1136 168 L 1162 230 L 1146 230 L 1170 288 L 1154 288 L 1178 360 Z" />
+    </g>
+
+    <g filter="url(#fireBlur)">
+      <path class="flame-c" d="M 72 360 C 70 308, 96 266, 118 236 C 134 272, 152 262, 162 298 C 174 320, 174 344, 172 360 Z" fill="url(#flameMidGrad)" />
+      <path class="flame-a" d="M 228 360 C 224 300, 256 250, 282 214 C 300 256, 326 248, 336 292 C 346 318, 346 342, 344 360 Z" fill="url(#flameMidGrad)" />
+      <path class="flame-b" d="M 378 360 C 374 306, 408 256, 434 218 C 452 260, 478 252, 490 296 C 498 322, 498 344, 496 360 Z" fill="url(#flameMidGrad)" />
+      <path class="flame-d" d="M 556 360 C 552 298, 586 244, 616 204 C 636 252, 666 242, 678 290 C 688 318, 688 342, 686 360 Z" fill="url(#flameMidGrad)" />
+      <path class="flame-c" d="M 784 360 C 780 300, 816 242, 846 202 C 868 250, 898 242, 912 290 C 922 318, 922 342, 920 360 Z" fill="url(#flameMidGrad)" />
+      <path class="flame-a" d="M 918 360 C 916 306, 944 258, 968 224 C 986 266, 1008 258, 1020 302 C 1028 326, 1028 344, 1026 360 Z" fill="url(#flameMidGrad)" />
+      <path class="flame-b" d="M 1036 360 C 1034 312, 1058 268, 1082 238 C 1098 274, 1118 266, 1128 304 C 1136 326, 1136 346, 1134 360 Z" fill="url(#flameMidGrad)" />
+    </g>
+
+    <g>
+      <path class="flame-b" d="M 96 360 C 96 330, 110 304, 122 284 C 134 306, 146 328, 144 360 Z" fill="url(#flameCoreGrad)" />
+      <path class="flame-c" d="M 254 360 C 254 324, 270 294, 286 268 C 300 298, 314 324, 312 360 Z" fill="url(#flameCoreGrad)" />
+      <path class="flame-a" d="M 406 360 C 406 326, 422 296, 438 272 C 452 300, 466 326, 464 360 Z" fill="url(#flameCoreGrad)" />
+      <path class="flame-d" d="M 584 360 C 584 320, 602 288, 620 262 C 636 294, 650 322, 648 360 Z" fill="url(#flameCoreGrad)" />
+      <path class="flame-b" d="M 812 360 C 812 318, 830 286, 848 258 C 866 292, 880 320, 878 360 Z" fill="url(#flameCoreGrad)" />
+      <path class="flame-c" d="M 942 360 C 942 328, 956 300, 970 278 C 984 304, 996 328, 994 360 Z" fill="url(#flameCoreGrad)" />
+      <path class="flame-a" d="M 1058 360 C 1058 332, 1072 308, 1084 288 C 1096 310, 1108 332, 1106 360 Z" fill="url(#flameCoreGrad)" />
+    </g>
+
+    <rect x="0" y="334" width="1200" height="26" fill="url(#groundGlowGrad)" />
+
+    <g>
+      <circle class="ember-1" cx="114" cy="276" r="2.6" fill="#FDE047" />
+      <circle class="ember-2" cx="176" cy="290" r="2.1" fill="#F97316" />
+      <circle class="ember-3" cx="268" cy="260" r="3.0" fill="#EF4444" />
+      <circle class="ember-4" cx="312" cy="284" r="2.2" fill="#FDE047" />
+      <circle class="ember-5" cx="424" cy="268" r="2.8" fill="#F97316" />
+      <circle class="ember-1" cx="472" cy="296" r="2.0" fill="#EF4444" />
+      <circle class="ember-2" cx="592" cy="256" r="3.1" fill="#FDE047" />
+      <circle class="ember-3" cx="648" cy="280" r="2.3" fill="#F97316" />
+      <circle class="ember-4" cx="732" cy="264" r="2.5" fill="#EF4444" />
+      <circle class="ember-5" cx="826" cy="252" r="3.2" fill="#FDE047" />
+      <circle class="ember-1" cx="878" cy="278" r="2.4" fill="#F97316" />
+      <circle class="ember-2" cx="954" cy="266" r="2.8" fill="#EF4444" />
+      <circle class="ember-3" cx="1018" cy="286" r="2.1" fill="#FDE047" />
+      <circle class="ember-4" cx="1088" cy="262" r="2.6" fill="#F97316" />
+      <circle class="ember-5" cx="1142" cy="284" r="2.0" fill="#EF4444" />
+    </g>
+
+    <g font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif">
+      <rect x="28" y="24" width="372" height="62" rx="12" fill="#0B1120" fill-opacity="0.82" stroke="#EF4444" stroke-opacity="0.65" stroke-width="1.3" />
+      <circle class="alert-blink" cx="48" cy="46" r="5" fill="#EF4444" filter="url(#alertGlow)" />
+      <text x="64" y="50" fill="#FCA5A5" font-size="12" font-weight="800" letter-spacing="1.4">EMERGENCY SIGNAL  |  SEVERITY: TINGGI</text>
+      <text x="44" y="71" fill="#CBD5E1" font-size="11" font-weight="600" letter-spacing="0.6">LAT -7.9666  |  LON 112.6326  |  OFFLINE QUEUE READY</text>
+    </g>
+
+    <g>
+      <line x1="846" y1="84" x2="846" y2="176" stroke="#EF4444" stroke-width="1" stroke-dasharray="4 4" opacity="0.45" />
+      <line x1="800" y1="130" x2="892" y2="130" stroke="#EF4444" stroke-width="1" stroke-dasharray="4 4" opacity="0.45" />
+
+      <circle class="sonar-1" cx="846" cy="130" r="18" fill="none" stroke="#EF4444" stroke-width="2" />
+      <circle class="sonar-2" cx="846" cy="130" r="18" fill="none" stroke="#F97316" stroke-width="1.6" />
+
+      <circle cx="846" cy="130" r="16" fill="#DC2626" stroke="#FFFFFF" stroke-width="2.6" filter="url(#alertGlow)" />
+      <text x="846" y="136" text-anchor="middle" fill="#FFFFFF" font-family="'Segoe UI', Arial, sans-serif" font-size="17" font-weight="800">!</text>
+
+      <rect x="876" y="114" width="278" height="32" rx="8" fill="#0B1120" fill-opacity="0.86" stroke="#EF4444" stroke-opacity="0.6" stroke-width="1" />
+      <text x="1015" y="134" text-anchor="middle" fill="#FEE2E2" font-family="'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.5">HOTSPOT TERDETEKSI  |  BENCANA ALAM</text>
+    </g>
+  </g>
+
+  <rect x="1" y="1" width="1198" height="358" rx="17" fill="none" stroke="#7F1D1D" stroke-opacity="0.65" stroke-width="1.5" />
+</svg>

@@ -84,6 +84,22 @@ Civic Pulse menyelesaikan seluruh permasalahan di atas melalui pendekatan arsite
 
 <img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
 
+<div align="center">
+  <img src="./docs/assets/forest-fire-alert.svg" alt="Simulasi Darurat Kebakaran Hutan — Civic Pulse" width="100%" />
+</div>
+
+### Skenario Kritis di Lapangan: Ketika Bencana Melanda Tanpa Sinyal
+
+> Kebakaran hutan dan bencana ekologis kerap terjadi di wilayah terpencil dengan infrastruktur telekomunikasi yang lumpuh total atau tidak stabil, di mana setiap detik keterlambatan informasi dapat memperluas kerusakan ekosistem dan mengancam keselamatan warga.
+
+Dalam situasi kritis seperti inilah arsitektur **Civic Pulse** dirancang untuk tetap dapat diandalkan:
+
+- **Presisi Geospasial dan Jarak Aman**: Warga tetap dapat menandai titik koordinat GPS secara akurat melalui `useLocationTracking.ts` dan menghitung jarak aman terhadap lokasi kejadian menggunakan **rumus Haversine** (`src/utils/haversine.ts`).
+- **Dokumentasi Bukti dan Perlindungan Privasi**: Foto bukti kejadian disimpan secara terisolasi pada *scoped storage* lokal (`${documentDirectory}evidence/`), sementara identitas sensitif pelapor dijaga melalui **NIK terenkripsi berbasis hardware** (`expo-secure-store`) yang otomatis dihapus dari payload publik sebelum dikirim ke server (`src/services/reportSync.ts`).
+- **Ketahanan Tanpa Sinyal (*Offline-First*)**: Meskipun koneksi seluler terputus total di tengah lokasi bencana, laporan warga tidak pernah hilang karena langsung diamankan dalam **antrean offline persisten (`offlineQueueStorage.ts`)** dan otomatis tersinkronisasi melalui `useNetworkSync.ts` begitu perangkat kembali menangkap sinyal.
+
+<img src="./docs/assets/pulse-divider.svg" alt="Civic Pulse Divider" width="100%" />
+
 ## Alur Lengkap Aplikasi (End-to-End Flow)
 
 ```mermaid
