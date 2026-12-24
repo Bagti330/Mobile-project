@@ -1,0 +1,138 @@
+import React from 'react';
+import { Alert } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { AddReportModal } from '@/components/AddReportModal';
+
+jest.mock('expo-image-picker', () => ({
+  MediaTypeOptions: { Images: 'Images' },
+  requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  launchCameraAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
+}));
+
+jest.mock('expo-file-system/legacy', () => ({
+  documentDirectory: 'file:///mock-docs/',
+  getInfoAsync: jest.fn(async () => ({ exists: true })),
+  makeDirectoryAsync: jest.fn(async () => {}),
+  copyAsync: jest.fn(async () => {}),
+}));
+
+const INITIAL_SAFE_AREA_METRICS = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 44, left: 0, right: 0, bottom: 34 },
+};
+
+const renderAddReportModal = async (props: {
+  visible: boolean;
+  onClose: () => void;
+  onSubmit: jest.Mock;
+}) => {
+  return render(
+    <SafeAreaProvider initialMetrics={INITIAL_SAFE_AREA_METRICS}>
+      <AddReportModal
+        visible={props.visible}
+        onClose={props.onClose}
+        onSubmit={props.onSubmit}
+      />
+    </SafeAreaProvider>
+  );
+};
+
+describe('AddReportModal', () => {
+  let alertSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    alertSpy.mockRestore();
+  });
+
+  it('validates NIK before submission and blocks invalid NIK', async () => {
+    const onSubmit = jest.fn();
+    const onClose = jest.fn();
+
+    await renderAddReportModal({ visible: true, onClose, onSubmit });
+
+    await fireEvent.press(screen.getByLabelText('Kirim laporan'));
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Validasi NIK',
+      'Mohon masukkan 16 digit NIK yang valid.'
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('validates required title and description when NIK is valid', async () => {
+    const onSubmit = jest.fn();
+    const onClose = jest.fn();
+
+    await renderAddReportModal({ visible: true, onClose, onSubmit });
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Input 16 digit NIK pelapor'),
+      '3573011234567890'
+    );
+    await fireEvent.press(screen.getByLabelText('Kirim laporan'));
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Form Belum Lengkap',
+      'Mohon isi judul dan deskripsi laporan.'
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('submits exact trimmed payload with selected category and severity then closes modal', async () => {
+    const onSubmit = jest.fn();
+    const onClose = jest.fn();
+
+    await renderAddReportModal({ visible: true, onClose, onSubmit });
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Input 16 digit NIK pelapor'),
+      '3573011234567890'
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Input judul laporan'),
+      '  Jalan Ambles Jl. Soekarno Hatta  '
+    );
+    await fireEvent.press(
+      screen.getByLabelText('Pilih kategori Infrastruktur Rusak')
+    );
+    await fireEvent.press(
+      screen.getByLabelText('Pilih tingkat bahaya Tinggi')
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Input deskripsi kejadian laporan'),
+      '  Aspal amblas sedalam 30cm di jalur kiri.  '
+    );
+
+    await fireEvent.press(screen.getByLabelText('Kirim laporan'));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      'Jalan Ambles Jl. Soekarno Hatta',
+      'Infrastruktur Rusak',
+      'Tinggi',
+      'Aspal amblas sedalam 30cm di jalur kiri.',
+      '3573011234567890',
+      undefined
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('invokes onClose when close button is pressed', async () => {
+    const onSubmit = jest.fn();
+    const onClose = jest.fn();
+
+    await renderAddReportModal({ visible: true, onClose, onSubmit });
+
+    await fireEvent.press(screen.getByLabelText('Tutup formulir buat laporan'));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
