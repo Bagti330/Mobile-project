@@ -19,6 +19,11 @@ const DEFAULT_COORDINATE: Coordinate = {
   longitude: 112.6326,
 };
 
+type IncomingMapMessage =
+  | { type: 'MAP_READY' }
+  | { type: 'SELECT_MARKER'; id: string }
+  | { type: 'MAP_CLICK'; latitude: number; longitude: number };
+
 export interface WebMapViewProps {
   reports: ReportItem[];
   selectedReport: ReportItem | null;
@@ -27,6 +32,62 @@ export interface WebMapViewProps {
   onClearSelection?: () => void;
   showOverlayPanel?: boolean;
 }
+
+const extractWebMapErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+  return typeof value === 'object' && value !== null;
+};
+
+const parseIncomingMapMessage = (rawData: unknown): IncomingMapMessage | null => {
+  try {
+    const parsed: unknown =
+      typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+
+    if (!isRecord(parsed) || typeof parsed.type !== 'string') {
+      return null;
+    }
+
+    if (parsed.type === 'MAP_READY') {
+      return { type: 'MAP_READY' };
+    }
+
+    if (
+      parsed.type === 'SELECT_MARKER' &&
+      typeof parsed.id === 'string' &&
+      parsed.id.trim().length > 0
+    ) {
+      return { type: 'SELECT_MARKER', id: parsed.id };
+    }
+
+    if (
+      parsed.type === 'MAP_CLICK' &&
+      typeof parsed.latitude === 'number' &&
+      Number.isFinite(parsed.latitude) &&
+      typeof parsed.longitude === 'number' &&
+      Number.isFinite(parsed.longitude)
+    ) {
+      return {
+        type: 'MAP_CLICK',
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+      };
+    }
+
+    return null;
+  } catch (error: unknown) {
+    console.error(
+      'Gagal mengurai pesan postMessage peta web:',
+      extractWebMapErrorMessage(error, 'Format pesan peta tidak valid.')
+    );
+    return null;
+  }
+};
 
 const getSeverityColor = (severity: SeverityLevel): string => {
   switch (severity) {
@@ -115,7 +176,14 @@ export const WebMapView = ({
         shouldFlyToCenter: forceFly || userLocationChanged,
       };
 
-      targetWindow.postMessage({ type: 'SYNC_MAP', payload }, '*');
+      try {
+        targetWindow.postMessage({ type: 'SYNC_MAP', payload }, '*');
+      } catch (error: unknown) {
+        console.error(
+          'Gagal mengirim pembaruan ke iframe peta satelit:',
+          extractWebMapErrorMessage(error, 'Sinkronisasi iframe peta gagal.')
+        );
+      }
     },
     [markers, originCoordinate, selectedReport]
   );
@@ -129,18 +197,15 @@ export const WebMapView = ({
       return;
     }
 
+    let isMounted = true;
+
     const handleMessage = (event: MessageEvent) => {
-      if (event.source !== iframeRef.current?.contentWindow) {
+      if (!isMounted || event.source !== iframeRef.current?.contentWindow) {
         return;
       }
 
-      const data = event.data as
-        | { type: 'MAP_READY' }
-        | { type: 'SELECT_MARKER'; id: string }
-        | { type: 'MAP_CLICK'; latitude: number; longitude: number }
-        | undefined;
-
-      if (!data || typeof data !== 'object') {
+      const data = parseIncomingMapMessage(event.data);
+      if (!data) {
         return;
       }
 
@@ -165,6 +230,8 @@ export const WebMapView = ({
 
     window.addEventListener('message', handleMessage);
     return () => {
+      isMounted = false;
+      mapReadyRef.current = false;
       window.removeEventListener('message', handleMessage);
     };
   }, [onClearSelection, onSelectReport, reports, syncMapToIframe]);

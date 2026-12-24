@@ -13,6 +13,72 @@ export interface InteractiveMapProps {
   enableAddMarkerOnPress?: boolean;
 }
 
+type IncomingInteractiveMessage =
+  | { type: 'MAP_READY' }
+  | { type: 'SELECT_MARKER'; id: string }
+  | { type: 'MAP_CLICK'; latitude: number; longitude: number };
+
+const extractInteractiveMapErrorMessage = (
+  error: unknown,
+  fallback: string
+): string => {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+  return typeof value === 'object' && value !== null;
+};
+
+const parseIncomingInteractiveMessage = (
+  rawData: unknown
+): IncomingInteractiveMessage | null => {
+  try {
+    const parsed: unknown =
+      typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+
+    if (!isRecord(parsed) || typeof parsed.type !== 'string') {
+      return null;
+    }
+
+    if (parsed.type === 'MAP_READY') {
+      return { type: 'MAP_READY' };
+    }
+
+    if (
+      parsed.type === 'SELECT_MARKER' &&
+      typeof parsed.id === 'string' &&
+      parsed.id.trim().length > 0
+    ) {
+      return { type: 'SELECT_MARKER', id: parsed.id };
+    }
+
+    if (
+      parsed.type === 'MAP_CLICK' &&
+      typeof parsed.latitude === 'number' &&
+      Number.isFinite(parsed.latitude) &&
+      typeof parsed.longitude === 'number' &&
+      Number.isFinite(parsed.longitude)
+    ) {
+      return {
+        type: 'MAP_CLICK',
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+      };
+    }
+
+    return null;
+  } catch (error: unknown) {
+    console.error(
+      'Gagal mengurai pesan postMessage InteractiveMap web:',
+      extractInteractiveMapErrorMessage(error, 'Format pesan peta tidak valid.')
+    );
+    return null;
+  }
+};
+
 export function InteractiveMap({
   onMarkerPress,
   enableAddMarkerOnPress = true,
@@ -67,7 +133,14 @@ export function InteractiveMap({
         shouldFlyToCenter: forceFly,
       };
 
-      targetWindow.postMessage({ type: 'SYNC_MAP', payload }, '*');
+      try {
+        targetWindow.postMessage({ type: 'SYNC_MAP', payload }, '*');
+      } catch (error: unknown) {
+        console.error(
+          'Gagal mengirim pembaruan ke iframe InteractiveMap web:',
+          extractInteractiveMapErrorMessage(error, 'Sinkronisasi iframe gagal.')
+        );
+      }
     },
     [centerLat, centerLon, currentLocation, leafletMarkers, markers, selectedMarkerId]
   );
@@ -81,18 +154,15 @@ export function InteractiveMap({
       return;
     }
 
+    let isMounted = true;
+
     const handleMessage = (event: MessageEvent) => {
-      if (event.source !== iframeRef.current?.contentWindow) {
+      if (!isMounted || event.source !== iframeRef.current?.contentWindow) {
         return;
       }
 
-      const data = event.data as
-        | { type: 'MAP_READY' }
-        | { type: 'SELECT_MARKER'; id: string }
-        | { type: 'MAP_CLICK'; latitude: number; longitude: number }
-        | undefined;
-
-      if (!data || typeof data !== 'object') {
+      const data = parseIncomingInteractiveMessage(event.data);
+      if (!data) {
         return;
       }
 
@@ -127,6 +197,8 @@ export function InteractiveMap({
 
     window.addEventListener('message', handleMessage);
     return () => {
+      isMounted = false;
+      mapReadyRef.current = false;
       window.removeEventListener('message', handleMessage);
     };
   }, [addMarker, enableAddMarkerOnPress, markers, onMarkerPress, syncMapToIframe]);
@@ -178,7 +250,8 @@ export function InteractiveMap({
           {enableAddMarkerOnPress && (
             <TouchableOpacity
               style={styles.addBtn}
-              onPress={handleSimulateAddMarker}>
+              onPress={handleSimulateAddMarker}
+            >
               <Text style={styles.addBtnText}>+ Tambah Titik</Text>
             </TouchableOpacity>
           )}
@@ -205,7 +278,8 @@ export function InteractiveMap({
                   onPress={() => {
                     setSelectedMarkerId(marker.id);
                     onMarkerPress?.(marker);
-                  }}>
+                  }}
+                >
                   <Text style={styles.markerCardTitle}>Laporan #{index + 1}</Text>
                   <Text style={styles.markerCardCoord}>
                     {marker.coordinate.latitude.toFixed(4)}, {marker.coordinate.longitude.toFixed(4)}

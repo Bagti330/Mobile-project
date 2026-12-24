@@ -11,6 +11,13 @@ export type ReportStreamStatus =
 const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
 const reportsWebSocketUrl = process.env.EXPO_PUBLIC_REPORTS_WS_URL;
 
+const extractSyncErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
@@ -24,6 +31,7 @@ const isReportItem = (value: unknown): value is ReportItem => {
 
   return (
     typeof value.id === 'string' &&
+    value.id.trim().length > 0 &&
     typeof value.title === 'string' &&
     categories.includes(String(value.category)) &&
     severities.includes(String(value.severity)) &&
@@ -38,6 +46,38 @@ const isReportItem = (value: unknown): value is ReportItem => {
   );
 };
 
+const safeNotifyStatus = (
+  onStatusChange: ((status: ReportStreamStatus) => void) | undefined,
+  status: ReportStreamStatus
+): void => {
+  if (!onStatusChange) {
+    return;
+  }
+
+  try {
+    onStatusChange(status);
+  } catch (error: unknown) {
+    console.error(
+      'Gagal memproses perubahan status stream laporan:',
+      extractSyncErrorMessage(error, 'Callback status stream gagal.')
+    );
+  }
+};
+
+const safeNotifyError = (
+  onError: (error: Error) => void,
+  error: Error
+): void => {
+  try {
+    onError(error);
+  } catch (callbackError: unknown) {
+    console.error(
+      'Gagal menjalankan callback error stream laporan:',
+      extractSyncErrorMessage(callbackError, 'Callback error stream gagal.')
+    );
+  }
+};
+
 export const syncReportToServer = async (
   item: OfflineReportQueueItem,
   token: string | null
@@ -46,18 +86,27 @@ export const syncReportToServer = async (
     throw new Error('EXPO_PUBLIC_API_URL belum dikonfigurasi.');
   }
 
-  const { reporterNik: _reporterNik, ...publicReport } = item.payload;
-  const response = await fetch(`${apiBaseUrl}/reports`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(publicReport),
-  });
+  try {
+    const { reporterNik: _reporterNik, ...publicReport } = item.payload;
+    const serializedBody = JSON.stringify(publicReport);
+    const response = await fetch(`${apiBaseUrl}/reports`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: serializedBody,
+    });
 
-  if (!response.ok) {
-    throw new Error(`Server menolak laporan (HTTP ${response.status}).`);
+    if (!response.ok) {
+      throw new Error(`Server menolak laporan (HTTP ${response.status}).`);
+    }
+  } catch (error: unknown) {
+    const message = extractSyncErrorMessage(
+      error,
+      'Gagal mengirim laporan ke server.'
+    );
+    throw new Error(message);
   }
 };
 
@@ -67,7 +116,7 @@ export const subscribeToReportStream = (
   onStatusChange?: (status: ReportStreamStatus) => void
 ): (() => void) => {
   if (!reportsWebSocketUrl) {
-    onStatusChange?.('idle');
+    safeNotifyStatus(onStatusChange, 'idle');
     console.info(
       'Stream laporan real-time nonaktif. Atur EXPO_PUBLIC_REPORTS_WS_URL untuk mengaktifkannya.'
     );
@@ -79,31 +128,71 @@ export const subscribeToReportStream = (
   let reconnectAttempt = 0;
   let isClosed = false;
 
+  const detachAndCloseSocket = () => {
+    if (!socket) {
+      return;
+    }
+
+    const activeSocket = socket;
+    socket = null;
+    activeSocket.onopen = null;
+    activeSocket.onmessage = null;
+    activeSocket.onerror = null;
+    activeSocket.onclose = null;
+
+    try {
+      if (
+        activeSocket.readyState === WebSocket.OPEN ||
+        activeSocket.readyState === WebSocket.CONNECTING
+      ) {
+        activeSocket.close();
+      }
+    } catch (error: unknown) {
+      console.error(
+        'Gagal menutup koneksi WebSocket laporan:',
+        extractSyncErrorMessage(error, 'Penutupan WebSocket gagal.')
+      );
+    }
+  };
+
   const connect = () => {
     if (isClosed) {
       return;
     }
 
-    onStatusChange?.(reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
+    detachAndCloseSocket();
+    safeNotifyStatus(
+      onStatusChange,
+      reconnectAttempt === 0 ? 'connecting' : 'reconnecting'
+    );
 
     try {
       socket = new WebSocket(reportsWebSocketUrl);
-    } catch (error) {
-      onStatusChange?.('error');
-      onError(
-        error instanceof Error
-          ? error
-          : new Error('URL WebSocket laporan tidak valid.')
+    } catch (error: unknown) {
+      safeNotifyStatus(onStatusChange, 'error');
+      safeNotifyError(
+        onError,
+        new Error(
+          extractSyncErrorMessage(error, 'URL WebSocket laporan tidak valid.')
+        )
       );
       return;
     }
 
     socket.onopen = () => {
+      if (isClosed) {
+        detachAndCloseSocket();
+        return;
+      }
       reconnectAttempt = 0;
-      onStatusChange?.('connected');
+      safeNotifyStatus(onStatusChange, 'connected');
     };
 
     socket.onmessage = (event) => {
+      if (isClosed) {
+        return;
+      }
+
       try {
         const message: unknown = JSON.parse(String(event.data));
         if (
@@ -111,21 +200,33 @@ export const subscribeToReportStream = (
           message.type !== 'report.created' ||
           !isReportItem(message.report)
         ) {
-          throw new Error('Pesan WebSocket laporan memiliki format yang tidak valid.');
+          throw new Error(
+            'Pesan WebSocket laporan memiliki format yang tidak valid.'
+          );
         }
         onReport(message.report);
-      } catch (error) {
-        onError(
-          error instanceof Error
-            ? error
-            : new Error('Gagal membaca pesan WebSocket laporan.')
+      } catch (error: unknown) {
+        safeNotifyError(
+          onError,
+          new Error(
+            extractSyncErrorMessage(
+              error,
+              'Gagal membaca pesan WebSocket laporan.'
+            )
+          )
         );
       }
     };
 
     socket.onerror = () => {
-      onStatusChange?.('error');
-      onError(new Error('Koneksi WebSocket laporan mengalami gangguan.'));
+      if (isClosed) {
+        return;
+      }
+      safeNotifyStatus(onStatusChange, 'error');
+      safeNotifyError(
+        onError,
+        new Error('Koneksi WebSocket laporan mengalami gangguan.')
+      );
     };
 
     socket.onclose = () => {
@@ -134,7 +235,10 @@ export const subscribeToReportStream = (
       }
       const delay = Math.min(1000 * 2 ** reconnectAttempt, 30_000);
       reconnectAttempt += 1;
-      onStatusChange?.('reconnecting');
+      safeNotifyStatus(onStatusChange, 'reconnecting');
+      if (reconnectTimer !== undefined) {
+        clearTimeout(reconnectTimer);
+      }
       reconnectTimer = setTimeout(connect, delay);
     };
   };
@@ -142,11 +246,15 @@ export const subscribeToReportStream = (
   connect();
 
   return () => {
-    isClosed = true;
-    if (reconnectTimer) {
-      clearTimeout(reconnectTimer);
+    if (isClosed) {
+      return;
     }
-    socket?.close();
-    onStatusChange?.('idle');
+    isClosed = true;
+    if (reconnectTimer !== undefined) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+    }
+    detachAndCloseSocket();
+    safeNotifyStatus(onStatusChange, 'idle');
   };
 };

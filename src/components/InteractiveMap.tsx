@@ -36,6 +36,34 @@ const DEFAULT_REGION: Region = {
 
 const CONTROL_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
+const extractMapErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+};
+
+const isValidCoordinate = (coordinate: Coordinate): boolean => {
+  return (
+    Number.isFinite(coordinate.latitude) &&
+    Number.isFinite(coordinate.longitude) &&
+    coordinate.latitude >= -90 &&
+    coordinate.latitude <= 90 &&
+    coordinate.longitude >= -180 &&
+    coordinate.longitude <= 180
+  );
+};
+
+const isValidRegion = (region: Region): boolean => {
+  return (
+    isValidCoordinate(region) &&
+    Number.isFinite(region.latitudeDelta) &&
+    Number.isFinite(region.longitudeDelta) &&
+    region.latitudeDelta > 0 &&
+    region.longitudeDelta > 0
+  );
+};
+
 export function InteractiveMap({
   onMarkerPress,
   enableAddMarkerOnPress = true,
@@ -49,6 +77,7 @@ export function InteractiveMap({
   const isCompactLandscape = isLandscape && height < 520;
 
   const mapRef = useRef<MapView | null>(null);
+  const isMapReadyRef = useRef<boolean>(false);
   const currentLocation = useMapStore((state) => state.currentLocation);
   const currentLatitude = currentLocation?.latitude;
   const currentLongitude = currentLocation?.longitude;
@@ -57,7 +86,7 @@ export function InteractiveMap({
 
   const initialRegion = useMemo<Region>(
     () =>
-      currentLocation
+      currentLocation && isValidCoordinate(currentLocation)
         ? {
             latitude: currentLocation.latitude,
             longitude: currentLocation.longitude,
@@ -70,22 +99,40 @@ export function InteractiveMap({
 
   const regionRef = useRef<Region>(initialRegion);
 
+  const safeAnimateToRegion = useCallback((region: Region, duration: number) => {
+    const activeMap = mapRef.current;
+    if (!activeMap || !isMapReadyRef.current || !isValidRegion(region)) {
+      return;
+    }
+
+    try {
+      regionRef.current = region;
+      activeMap.animateToRegion(region, duration);
+    } catch (error: unknown) {
+      console.error(
+        'Gagal menganimasikan kamera peta native:',
+        extractMapErrorMessage(error, 'Animasi kamera peta gagal.')
+      );
+    }
+  }, []);
+
   useEffect(() => {
     if (
-      currentLatitude !== undefined &&
-      currentLongitude !== undefined &&
-      mapRef.current
+      currentLatitude === undefined ||
+      currentLongitude === undefined
     ) {
-      const nextRegion: Region = {
-        latitude: currentLatitude,
-        longitude: currentLongitude,
-        latitudeDelta: 0.015,
-        longitudeDelta: 0.015,
-      };
-      regionRef.current = nextRegion;
-      mapRef.current.animateToRegion(nextRegion, 800);
+      return;
     }
-  }, [currentLatitude, currentLongitude]);
+
+    const nextRegion: Region = {
+      latitude: currentLatitude,
+      longitude: currentLongitude,
+      latitudeDelta: 0.015,
+      longitudeDelta: 0.015,
+    };
+
+    safeAnimateToRegion(nextRegion, 800);
+  }, [currentLatitude, currentLongitude, safeAnimateToRegion]);
 
   const mapPadding = useMemo(
     () => ({
@@ -109,37 +156,45 @@ export function InteractiveMap({
       onMapBackgroundPress?.();
       if (!enableAddMarkerOnPress) return;
 
-      const coordinate: Coordinate = e.nativeEvent.coordinate;
-      const newMarker: MarkerData = {
-        id: `marker-${Date.now()}`,
-        coordinate,
-        timestamp: Date.now(),
-      };
-      addMarker(newMarker);
+      try {
+        const coordinate: Coordinate = e.nativeEvent.coordinate;
+        if (!isValidCoordinate(coordinate)) {
+          return;
+        }
+        const newMarker: MarkerData = {
+          id: `marker-${Date.now()}`,
+          coordinate,
+          timestamp: Date.now(),
+        };
+        addMarker(newMarker);
+      } catch (error: unknown) {
+        console.error(
+          'Gagal memproses klik pada peta native:',
+          extractMapErrorMessage(error, 'Koordinat klik peta tidak valid.')
+        );
+      }
     },
     [addMarker, enableAddMarkerOnPress, onMapBackgroundPress]
   );
 
-  const handleZoom = useCallback((factor: number) => {
-    if (!mapRef.current) return;
+  const handleZoom = useCallback(
+    (factor: number) => {
+      const current = regionRef.current;
+      const nextLatDelta = Math.min(Math.max(current.latitudeDelta * factor, 0.002), 1.5);
+      const nextLonDelta = Math.min(Math.max(current.longitudeDelta * factor, 0.002), 1.5);
+      const nextRegion: Region = {
+        latitude: current.latitude,
+        longitude: current.longitude,
+        latitudeDelta: nextLatDelta,
+        longitudeDelta: nextLonDelta,
+      };
 
-    const current = regionRef.current;
-    const nextLatDelta = Math.min(Math.max(current.latitudeDelta * factor, 0.002), 1.5);
-    const nextLonDelta = Math.min(Math.max(current.longitudeDelta * factor, 0.002), 1.5);
-    const nextRegion: Region = {
-      latitude: current.latitude,
-      longitude: current.longitude,
-      latitudeDelta: nextLatDelta,
-      longitudeDelta: nextLonDelta,
-    };
-
-    regionRef.current = nextRegion;
-    mapRef.current.animateToRegion(nextRegion, 260);
-  }, []);
+      safeAnimateToRegion(nextRegion, 260);
+    },
+    [safeAnimateToRegion]
+  );
 
   const handleRecenter = useCallback(() => {
-    if (!mapRef.current) return;
-
     const targetLat = currentLatitude ?? DEFAULT_REGION.latitude;
     const targetLon = currentLongitude ?? DEFAULT_REGION.longitude;
     const nextRegion: Region = {
@@ -149,9 +204,8 @@ export function InteractiveMap({
       longitudeDelta: 0.015,
     };
 
-    regionRef.current = nextRegion;
-    mapRef.current.animateToRegion(nextRegion, 450);
-  }, [currentLatitude, currentLongitude]);
+    safeAnimateToRegion(nextRegion, 450);
+  }, [currentLatitude, currentLongitude, safeAnimateToRegion]);
 
   const controlsBottomOffset = Math.max(
     insets.bottom + (isLandscape ? 14 : 24),
@@ -168,12 +222,17 @@ export function InteractiveMap({
         mapPadding={mapPadding}
         showsUserLocation={true}
         showsMyLocationButton={false}
+        onMapReady={() => {
+          isMapReadyRef.current = true;
+        }}
         onRegionChangeComplete={(region) => {
-          regionRef.current = region;
+          if (isValidRegion(region)) {
+            regionRef.current = region;
+          }
         }}
         onPress={handleMapPress}
       >
-        {currentLocation && (
+        {currentLocation && isValidCoordinate(currentLocation) && (
           <Circle
             center={currentLocation}
             radius={25}
