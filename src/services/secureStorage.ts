@@ -21,69 +21,181 @@ export interface StoredAuthCredentials {
   reporterName: string | null;
 }
 
+export interface SafeAuthCredentialsResult {
+  credentials: StoredAuthCredentials;
+  error: string | null;
+}
+
+const EMPTY_CREDENTIALS: StoredAuthCredentials = {
+  nik: null,
+  token: null,
+  reporterName: null,
+};
+
+const extractStorageErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+};
+
 const isWebStorageAvailable = (): boolean => {
-  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+  try {
+    return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+  } catch (error: unknown) {
+    console.error(
+      'Akses localStorage web tidak tersedia:',
+      extractStorageErrorMessage(error, 'Browser membatasi penyimpanan lokal.')
+    );
+    return false;
+  }
 };
 
 export const setSecureItem = async (key: SecureStorageKey, value: string): Promise<void> => {
-  if (Platform.OS === 'web') {
-    if (isWebStorageAvailable()) {
+  try {
+    if (Platform.OS === 'web') {
+      if (!isWebStorageAvailable()) {
+        throw new Error('Penyimpanan lokal browser tidak tersedia.');
+      }
       window.localStorage.setItem(key, value);
+      return;
     }
-    return;
-  }
 
-  await SecureStore.setItemAsync(key, value);
+    await SecureStore.setItemAsync(key, value);
+  } catch (error: unknown) {
+    const message = extractStorageErrorMessage(
+      error,
+      'Gagal mengakses penyimpanan terenkripsi perangkat.'
+    );
+    console.error(`Gagal menyimpan item aman (${key}):`, message);
+    throw new Error(`Gagal menyimpan data sensitif (${key}): ${message}`);
+  }
 };
 
 export const getSecureItem = async (key: SecureStorageKey): Promise<string | null> => {
-  if (Platform.OS === 'web') {
-    if (isWebStorageAvailable()) {
+  try {
+    if (Platform.OS === 'web') {
+      if (!isWebStorageAvailable()) {
+        return null;
+      }
       return window.localStorage.getItem(key);
     }
+
+    return await SecureStore.getItemAsync(key);
+  } catch (error: unknown) {
+    const message = extractStorageErrorMessage(
+      error,
+      'Gagal membaca data dari penyimpanan terenkripsi perangkat.'
+    );
+    console.error(`Gagal membaca item aman (${key}):`, message);
     return null;
+  }
+};
+
+export const deleteSecureItem = async (key: SecureStorageKey): Promise<void> => {
+  try {
+    if (Platform.OS === 'web') {
+      if (!isWebStorageAvailable()) {
+        return;
+      }
+      window.localStorage.removeItem(key);
+      return;
+    }
+
+    await SecureStore.deleteItemAsync(key);
+  } catch (error: unknown) {
+    const message = extractStorageErrorMessage(
+      error,
+      'Gagal menghapus data dari penyimpanan terenkripsi perangkat.'
+    );
+    console.error(`Gagal menghapus item aman (${key}):`, message);
+    throw new Error(`Gagal menghapus data sensitif (${key}): ${message}`);
+  }
+};
+
+export const saveAuthCredentials = async (credentials: AuthCredentials): Promise<void> => {
+  try {
+    const normalizedNik = credentials.nik.trim();
+    const normalizedToken = credentials.token.trim();
+    const normalizedName = credentials.reporterName.trim();
+
+    if (!normalizedNik || !normalizedToken || !normalizedName) {
+      throw new Error('Data kredensial pelapor tidak boleh kosong.');
+    }
+
+    await Promise.all([
+      setSecureItem(SECURE_STORAGE_KEYS.NIK, normalizedNik),
+      setSecureItem(SECURE_STORAGE_KEYS.TOKEN, normalizedToken),
+      setSecureItem(SECURE_STORAGE_KEYS.REPORTER_NAME, normalizedName),
+    ]);
+  } catch (error: unknown) {
+    const message = extractStorageErrorMessage(
+      error,
+      'Gagal menyimpan kredensial pelapor ke penyimpanan terenkripsi.'
+    );
+    console.error('Gagal menyimpan kredensial autentikasi:', message);
+    throw new Error(message);
+  }
+};
+
+const readSecureItemStrict = async (key: SecureStorageKey): Promise<string | null> => {
+  if (Platform.OS === 'web') {
+    if (!isWebStorageAvailable()) {
+      return null;
+    }
+    return window.localStorage.getItem(key);
   }
 
   return SecureStore.getItemAsync(key);
 };
 
-export const deleteSecureItem = async (key: SecureStorageKey): Promise<void> => {
-  if (Platform.OS === 'web') {
-    if (isWebStorageAvailable()) {
-      window.localStorage.removeItem(key);
-    }
-    return;
+export const getAuthCredentialsSafe = async (): Promise<SafeAuthCredentialsResult> => {
+  try {
+    const [nik, token, reporterName] = await Promise.all([
+      readSecureItemStrict(SECURE_STORAGE_KEYS.NIK),
+      readSecureItemStrict(SECURE_STORAGE_KEYS.TOKEN),
+      readSecureItemStrict(SECURE_STORAGE_KEYS.REPORTER_NAME),
+    ]);
+
+    return {
+      credentials: {
+        nik,
+        token,
+        reporterName,
+      },
+      error: null,
+    };
+  } catch (error: unknown) {
+    const message = extractStorageErrorMessage(
+      error,
+      'Gagal membaca kredensial terenkripsi dari perangkat.'
+    );
+    console.error('Gagal memuat kredensial autentikasi:', message);
+    return {
+      credentials: { ...EMPTY_CREDENTIALS },
+      error: message,
+    };
   }
-
-  await SecureStore.deleteItemAsync(key);
-};
-
-export const saveAuthCredentials = async (credentials: AuthCredentials): Promise<void> => {
-  await Promise.all([
-    setSecureItem(SECURE_STORAGE_KEYS.NIK, credentials.nik),
-    setSecureItem(SECURE_STORAGE_KEYS.TOKEN, credentials.token),
-    setSecureItem(SECURE_STORAGE_KEYS.REPORTER_NAME, credentials.reporterName),
-  ]);
 };
 
 export const getAuthCredentials = async (): Promise<StoredAuthCredentials> => {
-  const [nik, token, reporterName] = await Promise.all([
-    getSecureItem(SECURE_STORAGE_KEYS.NIK),
-    getSecureItem(SECURE_STORAGE_KEYS.TOKEN),
-    getSecureItem(SECURE_STORAGE_KEYS.REPORTER_NAME),
-  ]);
-
-  return {
-    nik,
-    token,
-    reporterName,
-  };
+  const result = await getAuthCredentialsSafe();
+  return result.credentials;
 };
 
 export const clearAuthCredentials = async (): Promise<void> => {
-  await Promise.all([
-    deleteSecureItem(SECURE_STORAGE_KEYS.NIK),
-    deleteSecureItem(SECURE_STORAGE_KEYS.TOKEN),
-    deleteSecureItem(SECURE_STORAGE_KEYS.REPORTER_NAME),
-  ]);
+  try {
+    await Promise.all([
+      deleteSecureItem(SECURE_STORAGE_KEYS.NIK),
+      deleteSecureItem(SECURE_STORAGE_KEYS.TOKEN),
+      deleteSecureItem(SECURE_STORAGE_KEYS.REPORTER_NAME),
+    ]);
+  } catch (error: unknown) {
+    const message = extractStorageErrorMessage(
+      error,
+      'Gagal menghapus kredensial dari penyimpanan terenkripsi.'
+    );
+    console.error('Gagal membersihkan kredensial autentikasi:', message);
+    throw new Error(message);
+  }
 };
