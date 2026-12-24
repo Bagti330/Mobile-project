@@ -34,6 +34,7 @@ import { WebMapView } from '../components/WebMapView';
 import {
   MapHeaderSkeleton,
   ReportCardSkeleton,
+  SkeletonBox,
 } from '../components/SkeletonLoader';
 import {
   ReportCategory,
@@ -44,6 +45,7 @@ import { checkSavedFiles } from '../services/checkStorage';
 import {
   subscribeToReportStream,
   syncReportToServer,
+  type ReportStreamStatus,
 } from '../services/reportSync';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -51,6 +53,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 }
 
 const isWeb = Platform.OS === 'web';
+const DEFAULT_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
@@ -75,6 +78,7 @@ export default function HomeScreen() {
 
   const enqueueOfflineReport = useNetworkStore((state) => state.enqueueOfflineReport);
   const flushQueue = useNetworkStore((state) => state.flushQueue);
+  const isSyncing = useNetworkStore((state) => state.isSyncing);
 
   const syncReport = useCallback(
     (item: Parameters<typeof syncReportToServer>[0]) =>
@@ -83,12 +87,13 @@ export default function HomeScreen() {
   );
   useNetworkSync(syncReport);
 
-  const { location, errorMsg, isLoading: isLocationLoading } = useLocationTracking();
+  const { location, errorMsg, isLoadingLocation } = useLocationTracking();
 
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | 'Semua'>('Semua');
+  const [streamStatus, setStreamStatus] = useState<ReportStreamStatus>('idle');
 
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(true);
   const [isListExpanded, setIsListExpanded] = useState(true);
@@ -131,7 +136,7 @@ export default function HomeScreen() {
     setIsListExpanded((prev) => !prev);
   }, []);
 
-  const searchedReports = useReportSearch(reports, searchQuery);
+  const { results: searchedReports, isSearching } = useReportSearch(reports, searchQuery);
 
   const filteredReports = useMemo(() => {
     if (selectedCategory === 'Semua') return searchedReports;
@@ -164,7 +169,8 @@ export default function HomeScreen() {
     () =>
       subscribeToReportStream(
         (report) => addReport(report),
-        (error) => console.error('Stream laporan real-time:', error)
+        (error) => console.error('Stream laporan real-time:', error),
+        (status) => setStreamStatus(status)
       ),
     [addReport]
   );
@@ -178,6 +184,9 @@ export default function HomeScreen() {
     }),
     [currentLat, currentLon]
   );
+
+  const isStreamConnecting = streamStatus === 'connecting';
+  const isDataBusy = isSearching || isSyncing || isLoadingLocation || isStreamConnecting;
 
   const handleAddReport = useCallback(
     async (
@@ -233,6 +242,22 @@ export default function HomeScreen() {
     width - horizontalLeftOffset - horizontalRightOffset,
     520
   );
+  const nativeMapPadding = useMemo(
+    () => ({
+      top: insets.top + (isLandscape ? (isCompactLandscape ? 72 : 96) : 132),
+      right: insets.right + (isLandscape ? 88 : 16),
+      bottom: insets.bottom + (isLandscape ? 64 : 84),
+      left: insets.left + 16,
+    }),
+    [
+      insets.bottom,
+      insets.left,
+      insets.right,
+      insets.top,
+      isCompactLandscape,
+      isLandscape,
+    ]
+  );
   const fabBottomOffset = isWeb
     ? 52
     : Math.max(insets.bottom + (isLandscape ? 14 : 20), isLandscape ? 18 : 30);
@@ -262,6 +287,10 @@ export default function HomeScreen() {
           onPress={() => setIsModalVisible(true)}
           onPressIn={handleFabPressIn}
           onPressOut={handleFabPressOut}
+          hitSlop={DEFAULT_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Buat laporan baru"
+          accessibilityHint="Membuka formulir untuk mengirim laporan warga baru"
         >
           <Text style={styles.fabIcon}>+</Text>
           <Text style={styles.fabText}>Buat Laporan</Text>
@@ -316,6 +345,12 @@ export default function HomeScreen() {
                 onPress={toggleHeader}
                 style={styles.toggleBtn}
                 activeOpacity={0.75}
+                hitSlop={DEFAULT_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isHeaderExpanded ? 'Tutup pencarian dan filter' : 'Buka pencarian dan filter'
+                }
+                accessibilityState={{ expanded: isHeaderExpanded }}
               >
                 <Text style={styles.toggleBtnText}>
                   {isHeaderExpanded ? 'Tutup Filter' : 'Cari & Filter'}
@@ -375,6 +410,12 @@ export default function HomeScreen() {
               onPress={toggleList}
               style={styles.listHeaderToggle}
               activeOpacity={0.75}
+              hitSlop={DEFAULT_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isListExpanded ? 'Perkecil daftar laporan' : 'Tampilkan daftar laporan'
+              }
+              accessibilityState={{ expanded: isListExpanded }}
             >
               <Text style={styles.webListTitle} numberOfLines={1}>
                 Daftar Laporan ({filteredReports.length})
@@ -390,49 +431,62 @@ export default function HomeScreen() {
                 contentContainerStyle={styles.webListScrollContent}
                 showsVerticalScrollIndicator={false}
               >
-                {isLocationLoading && (
-                  <ReportCardSkeleton style={styles.inlineSkeletonGap} />
-                )}
-                {filteredReports.map((item) => {
-                  const isSelected = selectedReport?.id === item.id;
-                  return (
-                    <TouchableOpacity
-                      key={item.id}
-                      onPress={() => handleSelectReport(item)}
-                      style={[
-                        styles.webListItem,
-                        isSelected && styles.webListItemSelected,
-                      ]}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.webItemTextGroup}>
-                        <Text style={styles.webItemTitle} numberOfLines={1}>
-                          {item.title}
-                        </Text>
-                        <Text style={styles.webItemSub} numberOfLines={1}>
-                          {item.category} - {item.timestamp}
-                        </Text>
-                      </View>
+                {isSearching ? (
+                  <View style={styles.searchSkeletonGroup}>
+                    <SkeletonBox width="45%" height={12} borderRadius={6} />
+                    <ReportCardSkeleton />
+                    <ReportCardSkeleton />
+                  </View>
+                ) : (
+                  <>
+                    {(isSyncing || isLoadingLocation || isStreamConnecting) && (
+                      <ReportCardSkeleton style={styles.inlineSkeletonGap} />
+                    )}
+                    {filteredReports.map((item) => {
+                      const isSelected = selectedReport?.id === item.id;
+                      return (
+                        <TouchableOpacity
+                          key={item.id}
+                          onPress={() => handleSelectReport(item)}
+                          style={[
+                            styles.webListItem,
+                            isSelected && styles.webListItemSelected,
+                          ]}
+                          activeOpacity={0.8}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Laporan ${item.title}, kategori ${item.category}, tingkat bahaya ${item.severity}`}
+                          accessibilityState={{ selected: isSelected }}
+                        >
+                          <View style={styles.webItemTextGroup}>
+                            <Text style={styles.webItemTitle} numberOfLines={1}>
+                              {item.title}
+                            </Text>
+                            <Text style={styles.webItemSub} numberOfLines={1}>
+                              {item.category} - {item.timestamp}
+                            </Text>
+                          </View>
 
-                      <View
-                        style={[
-                          styles.severityBadge,
-                          item.severity === 'Tinggi'
-                            ? styles.bgRed
-                            : item.severity === 'Sedang'
-                            ? styles.bgOrange
-                            : styles.bgGreen,
-                        ]}
-                      >
-                        <Text style={styles.severityText}>{item.severity}</Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-                {filteredReports.length === 0 && (
-                  <Text style={styles.emptySearchText}>
-                    Tidak ada laporan yang cocok.
-                  </Text>
+                          <View
+                            style={[
+                              styles.severityBadge,
+                              item.severity === 'Tinggi'
+                                ? styles.bgRed
+                                : item.severity === 'Sedang'
+                                ? styles.bgOrange
+                                : styles.bgGreen,
+                            ]}
+                          >
+                            <Text style={styles.severityText}>{item.severity}</Text>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                    {filteredReports.length === 0 && (
+                      <Text style={styles.emptySearchText}>
+                        Tidak ada laporan yang cocok.
+                      </Text>
+                    )}
+                  </>
                 )}
               </ScrollView>
             )}
@@ -486,6 +540,12 @@ export default function HomeScreen() {
             onPress={toggleHeader}
             style={styles.toggleBtn}
             activeOpacity={0.75}
+            hitSlop={DEFAULT_HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isHeaderExpanded ? 'Tutup pencarian dan filter' : 'Buka pencarian dan filter'
+            }
+            accessibilityState={{ expanded: isHeaderExpanded }}
           >
             <Text style={styles.toggleBtnText}>
               {isHeaderExpanded ? 'Tutup' : 'Cari'}
@@ -508,6 +568,7 @@ export default function HomeScreen() {
       <MapView
         provider={PROVIDER_DEFAULT}
         style={{ width, height }}
+        mapPadding={nativeMapPadding}
         region={{
           latitude: currentLat,
           longitude: currentLon,
@@ -527,8 +588,9 @@ export default function HomeScreen() {
         ))}
       </MapView>
 
-      {isLocationLoading && !selectedReport && (
+      {isDataBusy && !selectedReport && (
         <View
+          pointerEvents="none"
           style={[
             styles.nativeLocationSkeleton,
             {
@@ -579,6 +641,9 @@ const styles = StyleSheet.create({
   skeletonCardLandscape: {
     flexBasis: '48%',
     flexGrow: 1,
+  },
+  searchSkeletonGroup: {
+    gap: 10,
   },
   inlineSkeletonGap: {
     marginBottom: 10,

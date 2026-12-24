@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { debounceTime, distinctUntilChanged, of, Subject, switchMap } from 'rxjs';
 import type { ReportItem } from '../types/report';
 
 interface SearchRequest {
   query: string;
   reports: ReportItem[];
+}
+
+export interface UseReportSearchResult {
+  results: ReportItem[];
+  isSearching: boolean;
 }
 
 const filterReports = (query: string, reports: ReportItem[]): ReportItem[] => {
@@ -24,9 +29,11 @@ const filterReports = (query: string, reports: ReportItem[]): ReportItem[] => {
 export const useReportSearch = (
   reports: ReportItem[],
   query: string
-): ReportItem[] => {
+): UseReportSearchResult => {
   const [requests] = useState(() => new Subject<SearchRequest>());
-  const [filteredReports, setFilteredReports] = useState<ReportItem[]>(reports);
+  const [results, setResults] = useState<ReportItem[]>(reports);
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  const lastCommittedQueryRef = useRef<string>(query);
 
   useEffect(() => {
     const subscription = requests
@@ -37,17 +44,30 @@ export const useReportSearch = (
             previous.query === current.query && previous.reports === current.reports
         ),
         switchMap(({ query: nextQuery, reports: nextReports }) =>
-          of(filterReports(nextQuery, nextReports))
+          of({
+            query: nextQuery,
+            items: filterReports(nextQuery, nextReports),
+          })
         )
       )
-      .subscribe(setFilteredReports);
+      .subscribe(({ query: resolvedQuery, items }) => {
+        lastCommittedQueryRef.current = resolvedQuery;
+        setResults(items);
+        setIsSearching(false);
+      });
 
     return () => subscription.unsubscribe();
   }, [requests]);
 
   useEffect(() => {
+    if (query !== lastCommittedQueryRef.current) {
+      setIsSearching(true);
+    }
     requests.next({ query, reports });
   }, [query, reports, requests]);
 
-  return filteredReports;
+  return {
+    results,
+    isSearching,
+  };
 };

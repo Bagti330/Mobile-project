@@ -1,32 +1,74 @@
-import React, { useRef, useEffect } from 'react';
-import { StyleSheet, View, Text } from 'react-native';
-import MapView, { Marker, Circle, Callout, Region, MapPressEvent } from 'react-native-maps';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import MapView, {
+  Marker,
+  Circle,
+  Callout,
+  Region,
+  MapPressEvent,
+} from 'react-native-maps';
 import { useMapStore, type Coordinate, type MarkerData } from '@/store/useMapStore';
 import { calculateDistanceInKm } from '@/utils/haversine';
+import { CustomMarker } from '@/components/CustomMarker';
+import type { ReportItem } from '@/types/report';
 
 export interface InteractiveMapProps {
   onMarkerPress?: (marker: MarkerData) => void;
   enableAddMarkerOnPress?: boolean;
+  reports?: ReportItem[];
+  onSelectReport?: (report: ReportItem) => void;
+  onMapBackgroundPress?: () => void;
 }
 
 const DEFAULT_REGION: Region = {
-  latitude: -6.2088,
-  longitude: 106.8456,
+  latitude: -7.96662,
+  longitude: 112.63263,
   latitudeDelta: 0.05,
   longitudeDelta: 0.05,
 };
 
+const CONTROL_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
 export function InteractiveMap({
   onMarkerPress,
   enableAddMarkerOnPress = true,
+  reports = [],
+  onSelectReport,
+  onMapBackgroundPress,
 }: InteractiveMapProps) {
-  const mapRef = useRef<MapView | null>(null);
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isLandscape = width > height;
+  const isCompactLandscape = isLandscape && height < 520;
 
+  const mapRef = useRef<MapView | null>(null);
   const currentLocation = useMapStore((state) => state.currentLocation);
   const currentLatitude = currentLocation?.latitude;
   const currentLongitude = currentLocation?.longitude;
   const markers = useMapStore((state) => state.markers);
   const addMarker = useMapStore((state) => state.addMarker);
+
+  const initialRegion = useMemo<Region>(
+    () =>
+      currentLocation
+        ? {
+            latitude: currentLocation.latitude,
+            longitude: currentLocation.longitude,
+            latitudeDelta: 0.02,
+            longitudeDelta: 0.02,
+          }
+        : DEFAULT_REGION,
+    [currentLocation]
+  );
+
+  const regionRef = useRef<Region>(initialRegion);
 
   useEffect(() => {
     if (
@@ -34,48 +76,103 @@ export function InteractiveMap({
       currentLongitude !== undefined &&
       mapRef.current
     ) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: currentLatitude,
-          longitude: currentLongitude,
-          latitudeDelta: 0.015,
-          longitudeDelta: 0.015,
-        },
-        800
-      );
+      const nextRegion: Region = {
+        latitude: currentLatitude,
+        longitude: currentLongitude,
+        latitudeDelta: 0.015,
+        longitudeDelta: 0.015,
+      };
+      regionRef.current = nextRegion;
+      mapRef.current.animateToRegion(nextRegion, 800);
     }
   }, [currentLatitude, currentLongitude]);
 
-  const handleMapPress = (e: MapPressEvent) => {
-    if (!enableAddMarkerOnPress) return;
+  const mapPadding = useMemo(
+    () => ({
+      top: insets.top + (isLandscape ? (isCompactLandscape ? 72 : 96) : 132),
+      right: insets.right + (isLandscape ? 88 : 16),
+      bottom: insets.bottom + (isLandscape ? 64 : 84),
+      left: insets.left + 16,
+    }),
+    [
+      insets.bottom,
+      insets.left,
+      insets.right,
+      insets.top,
+      isCompactLandscape,
+      isLandscape,
+    ]
+  );
 
-    const coordinate: Coordinate = e.nativeEvent.coordinate;
-    const newMarker: MarkerData = {
-      id: `marker-${Date.now()}`,
-      coordinate,
-      timestamp: Date.now(),
+  const handleMapPress = useCallback(
+    (e: MapPressEvent) => {
+      onMapBackgroundPress?.();
+      if (!enableAddMarkerOnPress) return;
+
+      const coordinate: Coordinate = e.nativeEvent.coordinate;
+      const newMarker: MarkerData = {
+        id: `marker-${Date.now()}`,
+        coordinate,
+        timestamp: Date.now(),
+      };
+      addMarker(newMarker);
+    },
+    [addMarker, enableAddMarkerOnPress, onMapBackgroundPress]
+  );
+
+  const handleZoom = useCallback((factor: number) => {
+    if (!mapRef.current) return;
+
+    const current = regionRef.current;
+    const nextLatDelta = Math.min(Math.max(current.latitudeDelta * factor, 0.002), 1.5);
+    const nextLonDelta = Math.min(Math.max(current.longitudeDelta * factor, 0.002), 1.5);
+    const nextRegion: Region = {
+      latitude: current.latitude,
+      longitude: current.longitude,
+      latitudeDelta: nextLatDelta,
+      longitudeDelta: nextLonDelta,
     };
-    addMarker(newMarker);
-  };
 
-  const initialRegion: Region = currentLocation
-    ? {
-        latitude: currentLocation.latitude,
-        longitude: currentLocation.longitude,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
-      }
-    : DEFAULT_REGION;
+    regionRef.current = nextRegion;
+    mapRef.current.animateToRegion(nextRegion, 260);
+  }, []);
+
+  const handleRecenter = useCallback(() => {
+    if (!mapRef.current) return;
+
+    const targetLat = currentLatitude ?? DEFAULT_REGION.latitude;
+    const targetLon = currentLongitude ?? DEFAULT_REGION.longitude;
+    const nextRegion: Region = {
+      latitude: targetLat,
+      longitude: targetLon,
+      latitudeDelta: 0.015,
+      longitudeDelta: 0.015,
+    };
+
+    regionRef.current = nextRegion;
+    mapRef.current.animateToRegion(nextRegion, 450);
+  }, [currentLatitude, currentLongitude]);
+
+  const controlsBottomOffset = Math.max(
+    insets.bottom + (isLandscape ? 14 : 24),
+    isLandscape ? 18 : 30
+  );
+  const controlsLeftOffset = Math.max(insets.left + 12, 16);
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} accessible={false}>
       <MapView
         ref={mapRef}
-        style={styles.map}
+        style={[styles.map, { width, height }]}
         initialRegion={initialRegion}
+        mapPadding={mapPadding}
         showsUserLocation={true}
-        showsMyLocationButton={true}
-        onPress={handleMapPress}>
+        showsMyLocationButton={false}
+        onRegionChangeComplete={(region) => {
+          regionRef.current = region;
+        }}
+        onPress={handleMapPress}
+      >
         {currentLocation && (
           <Circle
             center={currentLocation}
@@ -84,6 +181,15 @@ export function InteractiveMap({
             fillColor="rgba(32, 138, 239, 0.2)"
           />
         )}
+
+        {onSelectReport &&
+          reports.map((report) => (
+            <CustomMarker
+              key={report.id}
+              report={report}
+              onSelect={onSelectReport}
+            />
+          ))}
 
         {markers.map((marker, index) => {
           const distanceKm = currentLocation
@@ -95,7 +201,8 @@ export function InteractiveMap({
               key={marker.id}
               coordinate={marker.coordinate}
               pinColor="#E53935"
-              onPress={() => onMarkerPress?.(marker)}>
+              onPress={() => onMarkerPress?.(marker)}
+            >
               <Callout>
                 <View style={styles.calloutContainer}>
                   <Text style={styles.calloutTitle}>Laporan #{index + 1}</Text>
@@ -105,7 +212,10 @@ export function InteractiveMap({
                   </Text>
                   {distanceKm !== null && (
                     <Text style={styles.calloutDistance}>
-                      Jarak: {distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(2)} km`}
+                      Jarak:{' '}
+                      {distanceKm < 1
+                        ? `${Math.round(distanceKm * 1000)} m`
+                        : `${distanceKm.toFixed(2)} km`}
                     </Text>
                   )}
                   <Text style={styles.calloutTime}>
@@ -117,6 +227,59 @@ export function InteractiveMap({
           );
         })}
       </MapView>
+
+      <View
+        style={[
+          styles.controlsContainer,
+          isLandscape && styles.controlsLandscape,
+          {
+            bottom: controlsBottomOffset,
+            left: controlsLeftOffset,
+          },
+        ]}
+      >
+        <TouchableOpacity
+          style={[
+            styles.controlButton,
+            isCompactLandscape && styles.controlButtonCompact,
+          ]}
+          onPress={() => handleZoom(0.5)}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Perbesar peta"
+          hitSlop={CONTROL_HIT_SLOP}
+        >
+          <Text style={styles.controlButtonText}>+</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.controlButton,
+            isCompactLandscape && styles.controlButtonCompact,
+          ]}
+          onPress={() => handleZoom(2)}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Perkecil peta"
+          hitSlop={CONTROL_HIT_SLOP}
+        >
+          <Text style={styles.controlButtonText}>-</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.recenterButton,
+            isCompactLandscape && styles.recenterButtonCompact,
+          ]}
+          onPress={handleRecenter}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Pusatkan peta ke lokasi saat ini"
+          hitSlop={CONTROL_HIT_SLOP}
+        >
+          <Text style={styles.recenterButtonText}>Lokasi</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -124,11 +287,71 @@ export function InteractiveMap({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    overflow: 'hidden',
-  },
-  map: {
     width: '100%',
     height: '100%',
+    overflow: 'hidden',
+    backgroundColor: '#e2e8f0',
+  },
+  map: {
+    flex: 1,
+  },
+  controlsContainer: {
+    position: 'absolute',
+    zIndex: 12,
+    gap: 8,
+    alignItems: 'flex-start',
+  },
+  controlsLandscape: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  controlButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+  },
+  controlButtonCompact: {
+    width: 36,
+    height: 36,
+  },
+  controlButtonText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#0f172a',
+  },
+  recenterButton: {
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+  },
+  recenterButtonCompact: {
+    height: 36,
+    paddingHorizontal: 10,
+  },
+  recenterButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0369a1',
   },
   calloutContainer: {
     padding: 8,

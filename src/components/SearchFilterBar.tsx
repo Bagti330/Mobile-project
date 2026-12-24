@@ -24,6 +24,9 @@ const CATEGORIES: (ReportCategory | 'Semua')[] = [
   'Fasilitas Publik',
 ];
 
+const CLEAR_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
+const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
+
 export const SearchFilterBar = React.memo(
   ({
     searchQuery,
@@ -42,12 +45,16 @@ export const SearchFilterBar = React.memo(
             value={searchQuery}
             onChangeText={onSearchChange}
             autoCorrect={false}
+            accessibilityRole="search"
+            accessibilityLabel="Cari lokasi atau judul laporan"
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity
               onPress={() => onSearchChange('')}
               style={styles.clearBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              hitSlop={CLEAR_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Hapus kata kunci pencarian"
             >
               <Text style={styles.clearText}>X</Text>
             </TouchableOpacity>
@@ -68,6 +75,10 @@ export const SearchFilterBar = React.memo(
                 onPress={() => onSelectCategory(cat)}
                 style={[styles.chip, isActive && styles.chipActive]}
                 activeOpacity={0.75}
+                hitSlop={CHIP_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={`Filter kategori ${cat}`}
+                accessibilityState={{ selected: isActive }}
               >
                 <Text style={[styles.chipText, isActive && styles.chipTextActive]}>
                   {cat}

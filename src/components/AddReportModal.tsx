@@ -43,6 +43,10 @@ interface AddReportModalProps {
   ) => void;
 }
 
+const CLOSE_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
+const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
+const BUTTON_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
+
 const saveEvidencePhoto = async (
   sourceUri: string
 ): Promise<string> => {
@@ -286,7 +290,12 @@ export const AddReportModal = ({
               Buat Laporan Baru
             </Text>
 
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity
+              onPress={onClose}
+              hitSlop={CLOSE_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup formulir buat laporan"
+            >
               <Text style={styles.closeIcon}>X</Text>
             </TouchableOpacity>
           </View>
@@ -309,6 +318,7 @@ export const AddReportModal = ({
                   maxLength={16}
                   value={nik}
                   onChangeText={setNik}
+                  accessibilityLabel="Input 16 digit NIK pelapor"
                 />
               </View>
 
@@ -322,6 +332,7 @@ export const AddReportModal = ({
                   placeholder="Contoh: Pohon Tumbang di Jl. Melati"
                   value={title}
                   onChangeText={setTitle}
+                  accessibilityLabel="Input judul laporan"
                 />
               </View>
             </View>
@@ -337,25 +348,32 @@ export const AddReportModal = ({
                   'Infrastruktur Rusak',
                   'Fasilitas Publik',
                 ] as ReportCategory[]
-              ).map((cat) => (
-                <TouchableOpacity
-                  key={cat}
-                  style={[
-                    styles.chip,
-                    category === cat && styles.chipActive,
-                  ]}
-                  onPress={() => setCategory(cat)}
-                >
-                  <Text
+              ).map((cat) => {
+                const isSelected = category === cat;
+                return (
+                  <TouchableOpacity
+                    key={cat}
                     style={[
-                      styles.chipText,
-                      category === cat && styles.chipTextActive,
+                      styles.chip,
+                      isSelected && styles.chipActive,
                     ]}
+                    onPress={() => setCategory(cat)}
+                    hitSlop={CHIP_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Pilih kategori ${cat}`}
+                    accessibilityState={{ selected: isSelected }}
                   >
-                    {cat}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                    <Text
+                      style={[
+                        styles.chipText,
+                        isSelected && styles.chipTextActive,
+                      ]}
+                    >
+                      {cat}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <Text style={styles.label}>
@@ -365,30 +383,37 @@ export const AddReportModal = ({
             <View style={styles.chipRow}>
               {(
                 ['Tinggi', 'Sedang', 'Rendah'] as SeverityLevel[]
-              ).map((sev) => (
-                <TouchableOpacity
-                  key={sev}
-                  style={[
-                    styles.chip,
-                    severity === sev &&
-                      (sev === 'Tinggi'
-                        ? styles.bgRed
-                        : sev === 'Sedang'
-                        ? styles.bgOrange
-                        : styles.chipActive),
-                  ]}
-                  onPress={() => setSeverity(sev)}
-                >
-                  <Text
+              ).map((sev) => {
+                const isSelected = severity === sev;
+                return (
+                  <TouchableOpacity
+                    key={sev}
                     style={[
-                      styles.chipText,
-                      severity === sev && styles.textWhite,
+                      styles.chip,
+                      isSelected &&
+                        (sev === 'Tinggi'
+                          ? styles.bgRed
+                          : sev === 'Sedang'
+                          ? styles.bgOrange
+                          : styles.chipActive),
                     ]}
+                    onPress={() => setSeverity(sev)}
+                    hitSlop={CHIP_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Pilih tingkat bahaya ${sev}`}
+                    accessibilityState={{ selected: isSelected }}
                   >
-                    {sev}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                    <Text
+                      style={[
+                        styles.chipText,
+                        isSelected && styles.textWhite,
+                      ]}
+                    >
+                      {sev}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <Text style={styles.label}>
@@ -400,6 +425,10 @@ export const AddReportModal = ({
                 style={styles.photoBtn}
                 onPress={() => handlePickImage(true)}
                 disabled={isSaving}
+                hitSlop={BUTTON_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Ambil foto bukti menggunakan kamera"
+                accessibilityState={{ disabled: isSaving, busy: isSaving }}
               >
                 <Text style={styles.photoBtnText}>
                   Ambil Foto
@@ -410,6 +439,10 @@ export const AddReportModal = ({
                 style={styles.photoBtn}
                 onPress={() => handlePickImage(false)}
                 disabled={isSaving}
+                hitSlop={BUTTON_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Pilih foto bukti dari galeri"
+                accessibilityState={{ disabled: isSaving, busy: isSaving }}
               >
                 <Text style={styles.photoBtnText}>
                   Pilih Galeri
@@ -431,6 +464,7 @@ export const AddReportModal = ({
                     styles.previewImage,
                     { height: isLandscape ? 120 : 160 },
                   ]}
+                  accessibilityLabel="Pratinjau foto bukti kejadian"
                 />
 
                 <Text style={styles.savedText}>
@@ -440,6 +474,9 @@ export const AddReportModal = ({
                 <TouchableOpacity
                   style={styles.removePhotoBtn}
                   onPress={() => setPhotoUri(undefined)}
+                  hitSlop={BUTTON_HIT_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel="Hapus foto bukti dari formulir"
                 >
                   <Text style={styles.removePhotoText}>
                     Hapus Foto dari Form
@@ -463,6 +500,7 @@ export const AddReportModal = ({
               numberOfLines={4}
               value={description}
               onChangeText={setDescription}
+              accessibilityLabel="Input deskripsi kejadian laporan"
             />
 
             <TouchableOpacity
@@ -473,6 +511,10 @@ export const AddReportModal = ({
               onPress={handleSubmit}
               disabled={isSaving}
               activeOpacity={0.8}
+              hitSlop={BUTTON_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Kirim laporan"
+              accessibilityState={{ disabled: isSaving, busy: isSaving }}
             >
               <Text style={styles.submitButtonText}>
                 Kirim Laporan

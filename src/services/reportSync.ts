@@ -1,6 +1,13 @@
 import type { ReportItem } from '../types/report';
 import type { OfflineReportQueueItem } from './offlineQueueStorage';
 
+export type ReportStreamStatus =
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'error';
+
 const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
 const reportsWebSocketUrl = process.env.EXPO_PUBLIC_REPORTS_WS_URL;
 
@@ -56,9 +63,11 @@ export const syncReportToServer = async (
 
 export const subscribeToReportStream = (
   onReport: (report: ReportItem) => void,
-  onError: (error: Error) => void
+  onError: (error: Error) => void,
+  onStatusChange?: (status: ReportStreamStatus) => void
 ): (() => void) => {
   if (!reportsWebSocketUrl) {
+    onStatusChange?.('idle');
     console.info(
       'Stream laporan real-time nonaktif. Atur EXPO_PUBLIC_REPORTS_WS_URL untuk mengaktifkannya.'
     );
@@ -75,9 +84,12 @@ export const subscribeToReportStream = (
       return;
     }
 
+    onStatusChange?.(reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
+
     try {
       socket = new WebSocket(reportsWebSocketUrl);
     } catch (error) {
+      onStatusChange?.('error');
       onError(
         error instanceof Error
           ? error
@@ -85,9 +97,12 @@ export const subscribeToReportStream = (
       );
       return;
     }
+
     socket.onopen = () => {
       reconnectAttempt = 0;
+      onStatusChange?.('connected');
     };
+
     socket.onmessage = (event) => {
       try {
         const message: unknown = JSON.parse(String(event.data));
@@ -107,15 +122,19 @@ export const subscribeToReportStream = (
         );
       }
     };
+
     socket.onerror = () => {
+      onStatusChange?.('error');
       onError(new Error('Koneksi WebSocket laporan mengalami gangguan.'));
     };
+
     socket.onclose = () => {
       if (isClosed) {
         return;
       }
       const delay = Math.min(1000 * 2 ** reconnectAttempt, 30_000);
       reconnectAttempt += 1;
+      onStatusChange?.('reconnecting');
       reconnectTimer = setTimeout(connect, delay);
     };
   };
@@ -128,5 +147,6 @@ export const subscribeToReportStream = (
       clearTimeout(reconnectTimer);
     }
     socket?.close();
+    onStatusChange?.('idle');
   };
 };

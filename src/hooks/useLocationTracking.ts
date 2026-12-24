@@ -1,10 +1,17 @@
-
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 
 const DEFAULT_MALANG_LATITUDE = -7.9666;
 const DEFAULT_MALANG_LONGITUDE = 112.6326;
+
+export interface UseLocationTrackingResult {
+  location: Location.LocationObject | null;
+  errorMsg: string | null;
+  requestLocation: () => Promise<boolean>;
+  isLoading: boolean;
+  isLoadingLocation: boolean;
+}
 
 const createFallbackLocation = (): Location.LocationObject => ({
   coords: {
@@ -19,21 +26,26 @@ const createFallbackLocation = (): Location.LocationObject => ({
   timestamp: Date.now(),
 });
 
-export const useLocationTracking = () => {
+export const useLocationTracking = (): UseLocationTrackingResult => {
   const [location, setLocation] =
     useState<Location.LocationObject | null>(
       createFallbackLocation()
     );
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const requestLocation = async (): Promise<boolean> => {
+  const requestLocation = useCallback(async (): Promise<boolean> => {
     try {
       setIsLoading(true);
       setErrorMsg(null);
 
       if (Platform.OS === 'web') {
+        if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+          setLocation(createFallbackLocation());
+          return false;
+        }
+
         const position = await new Promise<GeolocationPosition>(
           (resolve, reject) => {
             navigator.geolocation.getCurrentPosition(
@@ -79,25 +91,24 @@ export const useLocationTracking = () => {
 
       setLocation(currentLocation);
       return true;
-
     } catch (error) {
       console.error('Location error:', error);
       setErrorMsg('Gagal mengakses lokasi perangkat.');
       return false;
-
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    requestLocation();
-  }, []);
+    void requestLocation();
+  }, [requestLocation]);
 
   return {
     location,
     errorMsg,
     requestLocation,
     isLoading,
+    isLoadingLocation: isLoading,
   };
 };
