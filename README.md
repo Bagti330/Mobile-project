@@ -1,73 +1,118 @@
-# Welcome to your Expo app 👋
+# Civic Pulse
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Civic Pulse adalah aplikasi seluler dan web lintas platform berbasis Expo dan React Native untuk pemantauan serta pelaporan kondisi infrastruktur kota dan kebencanaan warga secara real-time dengan arsitektur Offline-First, keamanan enkripsi berbasis hardware, serta peta spasial interaktif.
 
-## Get started
+---
 
-1. Install dependencies
+## Tim Pengembang (Kelompok 6)
 
-   ```bash
-   npm install
-   ```
+| Nama | Peran | Tanggung Jawab Utama |
+| :--- | :--- | :--- |
+| Achmad Althof Avisena | Lead System Architect & Security Engineer | Arsitektur Zustand Offline-First, keamanan `expo-secure-store`, audit penyimpanan & penanganan error eksplisit, konfigurasi Jest & EAS Build, audit keamanan repositori, serta laporan etika AIK |
+| Adam | Lead Hardware & Spatial/Network Engineer | Sensor lokasi GPS (`expo-location`), komputasi spasial Haversine, pipeline pencarian RxJS, sinkronisasi WebSocket/HTTP real-time, serta manajemen kamera & scoped file storage |
+| Bagti | Lead Frontend & Performance Specialist | Desain antarmuka peta interaktif, `SearchFilterBar`, `AddReportModal`, `StatusBanner`, `SkeletonLoader`, optimasi 60 FPS (`React.memo`, `useMemo`, `useCallback`), dan integration testing UI |
 
-2. Configure report synchronization
+---
 
-   Copy `.env.example` to `.env` and set the URLs for your backend:
+## Arsitektur Sistem & Tech Stack
 
-   ```env
-   EXPO_PUBLIC_API_URL=https://your-api.example.com
-   EXPO_PUBLIC_REPORTS_WS_URL=wss://your-api.example.com/reports/stream
-   ```
+- **Framework & Routing**: Expo SDK 58 (`~58.0.23`), React Native (`0.88.1`), React (`19.3.0`), Expo Router (`src/app/_layout.tsx`, `src/app/index.tsx`).
+- **Bahasa & Kualitas Kode**: TypeScript Strict Mode (`"strict": true`, tanpa `any` maupun `@ts-ignore`).
+- **State Management**: Zustand (`useAuthStore`, `useNetworkStore`, `useReportStore`, `useMapStore`) dengan pembaruan immutable dan penanganan error eksplisit (`lastError`).
+- **Reactive Stream & Pencarian**: RxJS (`Subject`, `debounceTime`, `distinctUntilChanged`, `switchMap`, `catchError`) pada `useReportSearch`, serta stream laporan real-time via WebSocket dengan auto-reconnect di `reportSync.ts`.
+- **Keamanan & Offline-First**:
+  - `expo-secure-store` (Keychain iOS / Keystore Android) untuk enkripsi NIK, token, dan identitas pelapor dengan fallback web terproteksi.
+  - `@react-native-async-storage/async-storage` dan `@react-native-community/netinfo` untuk antrean laporan offline dengan mekanisme *self-healing* JSON dan auto-sync saat online kembali.
+  - Privasi pelapor terjaga dengan penghapusan `reporterNik` dari payload publik pada `syncReportToServer`.
+- **Peta & Spasial**:
+  - **Native (Android/iOS)**: `react-native-maps` dengan `CustomMarker` teroptimasi 60 FPS (`tracksViewChanges={false}`), `mapPadding` responsif, dan kalkulasi jarak Haversine.
+  - **Web**: Peta satelit hybrid **Esri World Imagery** + **Esri World Boundaries and Places** berbasis Leaflet dengan tata letak split-pane responsif.
+- **UI/UX, Animasi & Aksesibilitas**: `react-native-safe-area-context` (`SafeAreaProvider`, `SafeAreaView`), `KeyboardAvoidingView`, `react-native-reanimated` (60 FPS spring FAB, transisi modal, banner `FadeInUp`/`FadeOutUp`, dan `SkeletonLoader`), rotasi layar Portrait/Landscape penuh, serta atribut aksesibilitas lengkap.
+- **Pengujian & Build**: Jest + `jest-expo` + `@testing-library/react-native` dan Expo EAS Build (`eas.json`).
 
-   The app sends queued reports as `POST {EXPO_PUBLIC_API_URL}/reports` with a
-   JSON report body (without the reporter's NIK) and an optional bearer token.
-   The WebSocket server should broadcast new reports as
-   `{"type":"report.created","report":{...}}`, where `report` follows the
-   `ReportItem` shape. The app reconnects the stream after a dropped connection.
+---
 
-3. Start the app
+## Panduan Instalasi dan Menjalankan Proyek
 
-   ```bash
-   npx expo start
-   ```
-
-   Changes to `.env` require restarting the Expo development server.
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+### 1. Instalasi Dependensi
 
 ```bash
-npm run reset-project
+npm install
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+### 2. Konfigurasi Environment Variable
 
-### Other setup steps
+Salin `.env.example` menjadi `.env` di root proyek, lalu sesuaikan URL server backend dan WebSocket Anda:
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+cp .env.example .env
+```
 
-## Learn more
+Isi templat `.env.example`:
 
-To learn more about developing your project with Expo, look at the following resources:
+```env
+EXPO_PUBLIC_API_URL=https://your-api.example.com
+EXPO_PUBLIC_REPORTS_WS_URL=wss://your-api.example.com/reports/stream
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+File `.env` dan `.env.local` sudah dikecualikan di `.gitignore` agar tidak pernah ikut ter-commit ke repositori.
 
-## Join the community
+### 3. Menjalankan Aplikasi
 
-Join our community of developers creating universal apps.
+```bash
+npx expo start
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Untuk menjalankan langsung pada platform tertentu:
+
+```bash
+npm run android
+npm run ios
+npm run web
+```
+
+### 4. Pemeriksaan Tipe TypeScript (Strict Mode)
+
+```bash
+npx tsc --noEmit
+```
+
+### 5. Menjalankan Automated Testing
+
+```bash
+npm test -- --detectOpenHandles
+```
+
+---
+
+## Ringkasan Hasil Pengujian Otomatis
+
+Seluruh rangkaian pengujian unit dan integrasi lulus 100% tanpa error maupun open handle:
+
+- **Total Test Suites**: 12 / 12 lulus
+- **Total Test Cases**: 55 / 55 lulus
+- **Cakupan Pengujian**:
+  - **Storage & Zustand Stores (5 suite, 24 test)**: `offlineQueueStorage.test.ts` (termasuk self-healing JSON korup), `useAuthStore.test.ts`, `useNetworkStore.test.ts`, `useReportStore.test.ts`, dan `useMapStore.test.ts`.
+  - **Spasial, RxJS & Sinkronisasi (3 suite, 14 test)**: `haversine.test.ts` (identik, jarak nyata, simetri, antipodal/antimeridian), `useReportSearch.test.ts` (debounce RxJS, `isSearching`, cleanup), dan `reportSync.test.ts` (WebSocket stream, cleanup idempoten, stripping `reporterNik`, error handling HTTP).
+  - **Integrasi Komponen UI (4 suite, 17 test)**: `SearchFilterBar.test.tsx`, `StatusBanner.test.tsx`, `AddReportModal.test.tsx`, dan `SkeletonLoader.test.tsx`.
+
+---
+
+## Rilis APK Android (Expo EAS Build)
+
+Aplikasi telah dikonfigurasi untuk kompilasi APK Android melalui `eas.json` (profil `preview` dengan `android.buildType: "apk"` dan package identifier `com.civicpulse.app`).
+
+- **Tautan EAS Build Preview APK**: https://expo.dev/accounts/thvtzy/projects/civic-pulse/builds/b49989c5-c40d-4ebe-beb4-b40521953cdc
+- **Perintah Build Ulang**:
+
+```bash
+npx eas-cli@latest build --platform android --profile preview
+```
+
+---
+
+## Dokumentasi Audit Etika Rekayasa (AIK)
+
+Laporan lengkap audit keamanan repositori dan evaluasi etika rekayasa perangkat lunak berbasis nilai AIK (**Ikhlas**, **Itqan**, dan **Amanah**) tersedia pada dokumen berikut:
+
+- [Laporan Audit Etika Rekayasa Perangkat Lunak (AIK) — Civic Pulse](docs/AIK_ETHICS_AUDIT_REPORT.md)
