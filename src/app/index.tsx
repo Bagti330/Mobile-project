@@ -52,6 +52,7 @@ import {
 } from '../types/report';
 import { checkSavedFiles } from '../services/checkStorage';
 import {
+  fetchInitialReports,
   subscribeToReportStream,
   syncReportToServer,
   type ReportStreamStatus,
@@ -177,7 +178,6 @@ export default function HomeScreen() {
   const isHydrated = useAuthStore((state) => state.isHydrated);
 
   const enqueueOfflineReport = useNetworkStore((state) => state.enqueueOfflineReport);
-  const flushQueue = useNetworkStore((state) => state.flushQueue);
   const isSyncing = useNetworkStore((state) => state.isSyncing);
 
   const syncReport = useCallback(
@@ -191,6 +191,7 @@ export default function HomeScreen() {
 
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const [isLoadingCloudReports, setIsLoadingCloudReports] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | 'Semua'>('Semua');
   const [streamStatus, setStreamStatus] = useState<ReportStreamStatus>('idle');
@@ -280,6 +281,35 @@ export default function HomeScreen() {
   }, [hydrateAuth]);
 
   useEffect(() => {
+    let isActive = true;
+
+    const loadCloudReports = async () => {
+      setIsLoadingCloudReports(true);
+      try {
+        const remoteReports = await fetchInitialReports();
+        if (!isActive || remoteReports.length === 0) {
+          return;
+        }
+        for (let index = remoteReports.length - 1; index >= 0; index -= 1) {
+          addReport(remoteReports[index]);
+        }
+      } catch (error: unknown) {
+        console.error('Gagal memuat laporan awal dari cloud:', error);
+      } finally {
+        if (isActive) {
+          setIsLoadingCloudReports(false);
+        }
+      }
+    };
+
+    void loadCloudReports();
+
+    return () => {
+      isActive = false;
+    };
+  }, [addReport]);
+
+  useEffect(() => {
     if (!isWeb) {
       void checkSavedFiles();
     }
@@ -306,7 +336,12 @@ export default function HomeScreen() {
   );
 
   const isStreamConnecting = streamStatus === 'connecting';
-  const isDataBusy = isSearching || isSyncing || isLoadingLocation || isStreamConnecting;
+  const isDataBusy =
+    isSearching ||
+    isSyncing ||
+    isLoadingLocation ||
+    isStreamConnecting ||
+    isLoadingCloudReports;
 
   const handleAddReport = useCallback(
     async (
@@ -341,8 +376,21 @@ export default function HomeScreen() {
       };
 
       addReport(newReport);
-      await enqueueOfflineReport(newReport);
-      await flushQueue(syncReport);
+
+      const currentlyOnline = useNetworkStore.getState().isOnline;
+      if (currentlyOnline) {
+        try {
+          await syncReportToServer(newReport, token);
+        } catch (error: unknown) {
+          console.error(
+            'Pengiriman langsung gagal, laporan dipindahkan ke antrean offline:',
+            error
+          );
+          await enqueueOfflineReport(newReport);
+        }
+      } else {
+        await enqueueOfflineReport(newReport);
+      }
     },
     [
       saveCredentials,
@@ -350,8 +398,6 @@ export default function HomeScreen() {
       currentLon,
       addReport,
       enqueueOfflineReport,
-      flushQueue,
-      syncReport,
     ]
   );
 
@@ -618,7 +664,10 @@ export default function HomeScreen() {
                   </View>
                 ) : (
                   <>
-                    {(isSyncing || isLoadingLocation || isStreamConnecting) && (
+                    {(isSyncing ||
+                      isLoadingLocation ||
+                      isStreamConnecting ||
+                      isLoadingCloudReports) && (
                       <ReportCardSkeleton style={styles.inlineSkeletonGap} />
                     )}
                     {filteredReports.map((item) => (

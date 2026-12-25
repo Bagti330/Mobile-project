@@ -116,6 +116,10 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
+jest.mock('@/services/supabaseClient', () => ({
+  getSupabaseClient: jest.fn(() => null),
+}));
+
 beforeEach(() => {
   mockAsyncStorageData.clear();
   mockSecureStoreData.clear();
