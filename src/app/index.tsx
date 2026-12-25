@@ -18,8 +18,6 @@ import {
   FlatList,
   PanResponder,
   useWindowDimensions,
-  LayoutAnimation,
-  UIManager,
   type ListRenderItem,
   type StyleProp,
   type TextStyle,
@@ -64,10 +62,6 @@ import {
   type ReportStreamStatus,
 } from '../services/reportSync';
 import { calculateDistanceInKm } from '../utils/haversine';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 type NativeMapLayerType = 'hybrid' | 'standard';
 
@@ -252,8 +246,6 @@ export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isLandscape = width > height;
-  const isCompactLandscape = isLandscape && height < 520;
-  const isHorizontalFilterBar = isWeb && width >= 960 && !isLandscape;
 
   const reports = useReportStore((state) => state.reports);
   const selectedReport = useReportStore((state) => state.selectedReport);
@@ -282,7 +274,6 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | 'Semua'>('Semua');
   const [streamStatus, setStreamStatus] = useState<ReportStreamStatus>('idle');
-  const [showCategories, setShowCategories] = useState(true);
   const [mapType, setMapType] = useState<NativeMapLayerType>('hybrid');
   const [sheetState, setSheetState] = useState<BottomSheetState>('half');
 
@@ -291,15 +282,15 @@ export default function HomeScreen() {
   const hasCenteredOnUserRef = useRef(false);
 
   const expandedHeight = useMemo(
-    () => Math.max(Math.round(height * 0.82), 340),
+    () => Math.max(Math.round(height * 0.82), 360),
     [height]
   );
   const halfHeight = useMemo(
-    () => Math.min(Math.max(Math.round(height * 0.48), 220), expandedHeight - 80),
+    () => Math.min(Math.max(Math.round(height * 0.5), 240), expandedHeight - 80),
     [expandedHeight, height]
   );
   const collapsedHeight = useMemo(
-    () => Math.min(94 + insets.bottom, halfHeight - 60),
+    () => Math.min(82 + insets.bottom, halfHeight - 60),
     [halfHeight, insets.bottom]
   );
 
@@ -320,7 +311,7 @@ export default function HomeScreen() {
   detentMetricsRef.current = { halfOffset, collapsedOffset };
   sheetStateRef.current = sheetState;
 
-  const fabScale = useSharedValue(1);
+  const createButtonScale = useSharedValue(1);
 
   const getOffsetForState = useCallback(
     (target: BottomSheetState): number => {
@@ -359,6 +350,12 @@ export default function HomeScreen() {
     snapToSheetState('collapsed');
   }, [snapToSheetState]);
 
+  const handleSearchFocus = useCallback(() => {
+    if (!isLandscape && sheetStateRef.current !== 'expanded') {
+      snapToSheetState('expanded');
+    }
+  }, [isLandscape, snapToSheetState]);
+
   useEffect(() => {
     if (isLandscape) {
       return;
@@ -370,10 +367,10 @@ export default function HomeScreen() {
 
   useEffect(() => {
     return () => {
-      cancelAnimation(fabScale);
+      cancelAnimation(createButtonScale);
       cancelAnimation(sheetTranslateY);
     };
-  }, [fabScale, sheetTranslateY]);
+  }, [createButtonScale, sheetTranslateY]);
 
   const sheetPanResponder = useMemo(
     () =>
@@ -457,25 +454,33 @@ export default function HomeScreen() {
     };
   }, [controlsFadeThreshold]);
 
-  const fabAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: fabScale.value }],
+  const sheetBodyAnimatedStyle = useAnimatedStyle(() => {
+    const distanceFromCollapsed = collapsedOffset - sheetTranslateY.value;
+    const progress = Math.min(Math.max(distanceFromCollapsed / 48, 0), 1);
+    return {
+      opacity: progress,
+    };
+  }, [collapsedOffset]);
+
+  const createButtonAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: createButtonScale.value }],
   }));
 
-  const handleFabPressIn = useCallback(() => {
-    fabScale.value = withSpring(0.93, {
+  const handleCreatePressIn = useCallback(() => {
+    createButtonScale.value = withSpring(0.93, {
       damping: 15,
       stiffness: 320,
       mass: 0.6,
     });
-  }, [fabScale]);
+  }, [createButtonScale]);
 
-  const handleFabPressOut = useCallback(() => {
-    fabScale.value = withSpring(1, {
+  const handleCreatePressOut = useCallback(() => {
+    createButtonScale.value = withSpring(1, {
       damping: 14,
       stiffness: 260,
       mass: 0.6,
     });
-  }, [fabScale]);
+  }, [createButtonScale]);
 
   const handleOpenModal = useCallback(() => {
     setIsModalVisible(true);
@@ -488,11 +493,6 @@ export default function HomeScreen() {
   const handleResetFilters = useCallback(() => {
     setSearchQuery('');
     setSelectedCategory('Semua');
-  }, []);
-
-  const handleToggleCategories = useCallback(() => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setShowCategories((prev) => !prev);
   }, []);
 
   const handleToggleMapType = useCallback(() => {
@@ -759,17 +759,6 @@ export default function HomeScreen() {
     [width]
   );
 
-  const floatingSearchStyle = useMemo<ViewStyle>(
-    () => ({
-      top: Math.max(insets.top + 8, 12),
-      left: Math.max(insets.left + 12, 14),
-      right: isLandscape ? 28 : Math.max(insets.right + 12, 14),
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-    }),
-    [insets.left, insets.right, insets.top, isLandscape]
-  );
-
   const nativeMapPadding = useMemo(() => {
     const portraitBottomPad =
       sheetState === 'collapsed'
@@ -778,7 +767,7 @@ export default function HomeScreen() {
           ? 24
           : halfHeight + 52;
     return {
-      top: insets.top + (showCategories ? 104 : 60),
+      top: insets.top + 12,
       right: isLandscape ? 32 : 14,
       bottom: isLandscape ? Math.max(insets.bottom + 54, 58) : portraitBottomPad,
       left: Math.max(insets.left + 12, 14),
@@ -791,7 +780,6 @@ export default function HomeScreen() {
     insets.top,
     isLandscape,
     sheetState,
-    showCategories,
   ]);
 
   const portraitControlsPositionStyle = useMemo<ViewStyle>(
@@ -819,31 +807,33 @@ export default function HomeScreen() {
     [expandedHeight]
   );
 
-  const sheetHeaderPaddingStyle = useMemo<ViewStyle>(
+  const sheetHorizontalPaddingStyle = useMemo<ViewStyle>(
     () => ({
-      paddingTop: isLandscape ? Math.max(insets.top + 12, 16) : 10,
-      paddingLeft: isLandscape ? 20 : Math.max(insets.left + 18, 18),
-      paddingRight: Math.max(insets.right + 18, 18),
+      paddingLeft: isLandscape ? 18 : Math.max(insets.left + 16, 16),
+      paddingRight: Math.max(insets.right + 16, 16),
     }),
-    [insets.left, insets.right, insets.top, isLandscape]
+    [insets.left, insets.right, isLandscape]
   );
 
-  const portraitHeaderRowStyle = useMemo<ViewStyle>(
+  const sheetHeaderTopPaddingStyle = useMemo<ViewStyle>(
     () => ({
-      paddingRight: !isLandscape && sheetState === 'collapsed' ? 156 : 0,
+      paddingTop: isLandscape ? Math.max(insets.top + 12, 16) : 10,
+      paddingBottom: !isLandscape && sheetState === 'collapsed'
+        ? Math.max(insets.bottom + 12, 16)
+        : 10,
     }),
-    [isLandscape, sheetState]
+    [insets.bottom, insets.top, isLandscape, sheetState]
   );
 
   const listContentContainerStyle = useMemo<ViewStyle>(() => {
     const portraitExtraPadding =
       !isLandscape && sheetState === 'half'
-        ? Math.max(expandedHeight - halfHeight + insets.bottom + 96, 120)
-        : Math.max(insets.bottom + 92, 100);
+        ? Math.max(expandedHeight - halfHeight + insets.bottom + 28, 84)
+        : Math.max(insets.bottom + 28, 36);
     return {
-      paddingLeft: isLandscape ? 16 : Math.max(insets.left + 16, 16),
+      paddingLeft: isLandscape ? 18 : Math.max(insets.left + 16, 16),
       paddingRight: Math.max(insets.right + 16, 16),
-      paddingTop: 4,
+      paddingTop: 6,
       paddingBottom: portraitExtraPadding,
       gap: 10,
     };
@@ -856,14 +846,6 @@ export default function HomeScreen() {
     isLandscape,
     sheetState,
   ]);
-
-  const fabPositionStyle = useMemo<ViewStyle>(
-    () => ({
-      bottom: Math.max(insets.bottom + 16, 20),
-      right: Math.max(insets.right + 16, 18),
-    }),
-    [insets.bottom, insets.right]
-  );
 
   const sheetHeaderA11yLabel = useMemo(() => {
     if (sheetState === 'collapsed') {
@@ -948,6 +930,24 @@ export default function HomeScreen() {
       </View>
     );
   }, [handleResetFilters, hasActiveFilter, isSearching]);
+
+  const renderCreateReportButton = () => (
+    <Animated.View style={[styles.headerCreateContainer, createButtonAnimatedStyle]}>
+      <Pressable
+        style={styles.headerCreateButton}
+        onPress={handleOpenModal}
+        onPressIn={handleCreatePressIn}
+        onPressOut={handleCreatePressOut}
+        hitSlop={DEFAULT_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel="Buat laporan baru"
+        accessibilityHint="Membuka formulir untuk mengirim laporan warga baru"
+      >
+        <Text style={styles.headerCreateIcon}>+</Text>
+        <Text style={styles.headerCreateText}>Buat Laporan</Text>
+      </Pressable>
+    </Animated.View>
+  );
 
   const renderMapControlsButtons = () => (
     <>
@@ -1045,32 +1045,6 @@ export default function HomeScreen() {
     );
   };
 
-  const renderAnimatedFab = () => {
-    if (selectedReport || isModalVisible) {
-      return null;
-    }
-
-    return (
-      <Animated.View
-        style={[styles.fabContainer, fabPositionStyle, fabAnimatedStyle]}
-      >
-        <Pressable
-          style={[styles.fabButton, isCompactLandscape && styles.fabButtonCompact]}
-          onPress={handleOpenModal}
-          onPressIn={handleFabPressIn}
-          onPressOut={handleFabPressOut}
-          hitSlop={DEFAULT_HIT_SLOP}
-          accessibilityRole="button"
-          accessibilityLabel="Buat laporan baru"
-          accessibilityHint="Membuka formulir untuk mengirim laporan warga baru"
-        >
-          <Text style={styles.fabIcon}>+</Text>
-          <Text style={styles.fabText}>Buat Laporan</Text>
-        </Pressable>
-      </Animated.View>
-    );
-  };
-
   if (!isHydrated || (isWeb && !isMounted)) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
@@ -1118,17 +1092,6 @@ export default function HomeScreen() {
 
           {renderMapSurface()}
 
-          <View style={[styles.floatingSearchCard, floatingSearchStyle]}>
-            <SearchFilterBar
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              showCategories={showCategories}
-              onToggleCategories={handleToggleCategories}
-            />
-          </View>
-
           {!isWeb && !isModalVisible && (
             <View style={[styles.mapControlsBar, landscapeControlsPositionStyle]}>
               {renderMapControlsButtons()}
@@ -1138,22 +1101,36 @@ export default function HomeScreen() {
 
         <View style={styles.sheetOuterLandscape}>
           <View style={styles.sheetInnerLandscape}>
-            <View style={[styles.sheetHeaderArea, sheetHeaderPaddingStyle]}>
+            <View
+              style={[
+                styles.sheetHeaderArea,
+                sheetHorizontalPaddingStyle,
+                sheetHeaderTopPaddingStyle,
+              ]}
+            >
               <View style={styles.sheetHeaderRow}>
-                <View style={styles.sheetTitleGroup}>
-                  <Text style={styles.sheetTitle}>Laporan Warga</Text>
-                  {isDataBusy && !isSearching && (
-                    <Text style={styles.sheetSyncSubtitle}>Memperbarui data...</Text>
-                  )}
-                </View>
-
-                <View style={styles.reportCountPill}>
-                  <Text style={styles.reportCountText}>
-                    {filteredReports.length} Laporan
+                <View style={styles.sheetTitleInlineGroup}>
+                  <Text style={styles.sheetTitle} numberOfLines={1}>
+                    Laporan Warga
                   </Text>
+                  <View style={styles.reportCountPill}>
+                    <Text style={styles.reportCountText}>
+                      {filteredReports.length} Laporan
+                    </Text>
+                  </View>
                 </View>
-              </View>
 
+                {renderCreateReportButton()}
+              </View>
+            </View>
+
+            <View style={[styles.sheetSearchSection, sheetHorizontalPaddingStyle]}>
+              <SearchFilterBar
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                selectedCategory={selectedCategory}
+                onSelectCategory={setSelectedCategory}
+              />
               <StatusBanner permissionError={errorMsg} dataError={searchError} />
             </View>
 
@@ -1173,8 +1150,6 @@ export default function HomeScreen() {
             />
           </View>
         </View>
-
-        {renderAnimatedFab()}
 
         <ReportDetailCard
           report={selectedReport}
@@ -1215,18 +1190,6 @@ export default function HomeScreen() {
         />
       )}
 
-      <View style={[styles.floatingSearchCard, floatingSearchStyle]}>
-        <SearchFilterBar
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-          horizontal={isHorizontalFilterBar}
-          showCategories={showCategories}
-          onToggleCategories={handleToggleCategories}
-        />
-      </View>
-
       {!isWeb && !isModalVisible && (
         <Animated.View
           pointerEvents={sheetState === 'expanded' ? 'none' : 'box-none'}
@@ -1250,19 +1213,34 @@ export default function HomeScreen() {
         <View style={styles.portraitSheetInner}>
           <View
             {...sheetPanResponder.panHandlers}
-            style={[styles.sheetHeaderArea, sheetHeaderPaddingStyle]}
+            style={[
+              styles.sheetHeaderArea,
+              sheetHorizontalPaddingStyle,
+              sheetHeaderTopPaddingStyle,
+            ]}
           >
             <Pressable
               onPress={handleCycleSheetState}
               hitSlop={DEFAULT_HIT_SLOP}
+              style={styles.sheetHandleHitArea}
               accessibilityRole="button"
               accessibilityLabel={sheetHeaderA11yLabel}
             >
               <View style={styles.sheetHandlePill} />
+            </Pressable>
 
-              <View style={[styles.sheetHeaderRow, portraitHeaderRowStyle]}>
+            <View style={styles.sheetHeaderRow}>
+              <Pressable
+                onPress={handleCycleSheetState}
+                style={styles.sheetTitlePressable}
+                hitSlop={DEFAULT_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={sheetHeaderA11yLabel}
+              >
                 <View style={styles.sheetTitleInlineGroup}>
-                  <Text style={styles.sheetTitle}>Laporan Warga</Text>
+                  <Text style={styles.sheetTitle} numberOfLines={1}>
+                    Laporan Warga
+                  </Text>
                   <View style={styles.reportCountPill}>
                     <Text style={styles.reportCountText}>
                       {filteredReports.length} Laporan
@@ -1271,35 +1249,47 @@ export default function HomeScreen() {
                 </View>
 
                 {isDataBusy && !isSearching && sheetState !== 'collapsed' && (
-                  <Text style={styles.sheetSyncSubtitle}>Memperbarui...</Text>
+                  <Text style={styles.sheetSyncSubtitle}>Memperbarui data...</Text>
                 )}
-              </View>
-            </Pressable>
+              </Pressable>
 
-            {sheetState !== 'collapsed' && (
-              <StatusBanner permissionError={errorMsg} dataError={searchError} />
-            )}
+              {renderCreateReportButton()}
+            </View>
           </View>
 
-          <FlatList
-            data={isSearching ? [] : filteredReports}
-            keyExtractor={keyExtractor}
-            renderItem={renderReportCard}
-            ListHeaderComponent={renderListHeader}
-            ListEmptyComponent={renderListEmpty}
-            contentContainerStyle={listContentContainerStyle}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            scrollEnabled={sheetState !== 'collapsed'}
-            removeClippedSubviews={Platform.OS === 'android'}
-            initialNumToRender={8}
-            maxToRenderPerBatch={8}
-            windowSize={7}
-          />
+          <Animated.View
+            pointerEvents={sheetState === 'collapsed' ? 'none' : 'auto'}
+            style={[styles.sheetBodyContainer, sheetBodyAnimatedStyle]}
+          >
+            <View style={[styles.sheetSearchSection, sheetHorizontalPaddingStyle]}>
+              <SearchFilterBar
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                selectedCategory={selectedCategory}
+                onSelectCategory={setSelectedCategory}
+                onSearchFocus={handleSearchFocus}
+              />
+              <StatusBanner permissionError={errorMsg} dataError={searchError} />
+            </View>
+
+            <FlatList
+              data={isSearching ? [] : filteredReports}
+              keyExtractor={keyExtractor}
+              renderItem={renderReportCard}
+              ListHeaderComponent={renderListHeader}
+              ListEmptyComponent={renderListEmpty}
+              contentContainerStyle={listContentContainerStyle}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              scrollEnabled={sheetState !== 'collapsed'}
+              removeClippedSubviews={Platform.OS === 'android'}
+              initialNumToRender={8}
+              maxToRenderPerBatch={8}
+              windowSize={7}
+            />
+          </Animated.View>
         </View>
       </Animated.View>
-
-      {renderAnimatedFab()}
 
       <ReportDetailCard
         report={selectedReport}
@@ -1349,19 +1339,6 @@ const styles = StyleSheet.create({
   },
   statusBarScrimLight: {
     backgroundColor: 'rgba(246, 248, 247, 0.72)',
-  },
-  floatingSearchCard: {
-    position: 'absolute',
-    zIndex: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#DCE5E1',
-    elevation: 6,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
   },
   mapControlsBar: {
     position: 'absolute',
@@ -1448,34 +1425,36 @@ const styles = StyleSheet.create({
   },
   sheetHeaderArea: {
     backgroundColor: '#F6F8F7',
-    paddingBottom: 12,
+  },
+  sheetHandleHitArea: {
+    alignItems: 'center',
+    paddingBottom: 10,
   },
   sheetHandlePill: {
     width: 42,
     height: 4,
     borderRadius: 999,
     backgroundColor: '#CBD5D1',
-    alignSelf: 'center',
-    marginBottom: 12,
   },
   sheetHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
   },
-  sheetTitleGroup: {
+  sheetTitlePressable: {
     flex: 1,
+    minWidth: 0,
   },
   sheetTitleInlineGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
     flexShrink: 1,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#1E2925',
     letterSpacing: -0.2,
@@ -1489,14 +1468,51 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFF4F2',
     borderWidth: 1,
     borderColor: '#DCE5E1',
-    paddingHorizontal: 11,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 999,
   },
   reportCountText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     color: '#2F6F5E',
+  },
+  headerCreateContainer: {
+    flexShrink: 0,
+  },
+  headerCreateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2F6F5E',
+    borderWidth: 1,
+    borderColor: '#235347',
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  headerCreateIcon: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+    marginRight: 4,
+  },
+  headerCreateText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  sheetBodyContainer: {
+    flex: 1,
+  },
+  sheetSearchSection: {
+    paddingTop: 2,
+    paddingBottom: 10,
   },
   reportCard: {
     backgroundColor: '#FFFFFF',
@@ -1667,39 +1683,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
-  },
-  fabContainer: {
-    position: 'absolute',
-    zIndex: 22,
-  },
-  fabButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#2F6F5E',
-    borderWidth: 1,
-    borderColor: '#235347',
-    paddingVertical: 13,
-    paddingHorizontal: 20,
-    borderRadius: 999,
-    elevation: 6,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
-  },
-  fabButtonCompact: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-  },
-  fabIcon: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontWeight: '700',
-    marginRight: 6,
-  },
-  fabText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14,
   },
 });

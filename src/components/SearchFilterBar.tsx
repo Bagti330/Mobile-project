@@ -17,8 +17,7 @@ interface SearchFilterBarProps {
   selectedCategory: CategoryOption;
   onSelectCategory: (category: CategoryOption) => void;
   horizontal?: boolean;
-  showCategories?: boolean;
-  onToggleCategories?: () => void;
+  onSearchFocus?: () => void;
 }
 
 interface CategoryChipProps {
@@ -37,7 +36,6 @@ const CATEGORIES: readonly CategoryOption[] = [
 const PLACEHOLDER_COLOR = '#85948E';
 const CLEAR_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
-const TOGGLE_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 const CategoryChip = React.memo(
   ({ category, isActive, onSelect }: CategoryChipProps) => {
@@ -82,8 +80,7 @@ export const SearchFilterBar = React.memo(
     selectedCategory,
     onSelectCategory,
     horizontal = false,
-    showCategories = true,
-    onToggleCategories,
+    onSearchFocus,
   }: SearchFilterBarProps) => {
     const [isFocused, setIsFocused] = useState(false);
 
@@ -93,7 +90,8 @@ export const SearchFilterBar = React.memo(
 
     const handleFocus = useCallback(() => {
       setIsFocused(true);
-    }, []);
+      onSearchFocus?.();
+    }, [onSearchFocus]);
 
     const handleBlur = useCallback(() => {
       setIsFocused(false);
@@ -104,86 +102,58 @@ export const SearchFilterBar = React.memo(
       [horizontal]
     );
 
-    const searchRowStyle = useMemo(
-      () => [styles.searchRow, horizontal && styles.searchRowHorizontal],
-      [horizontal]
-    );
-
     const searchBoxStyle = useMemo(
-      () => [styles.searchBox, isFocused && styles.searchBoxFocused],
-      [isFocused]
-    );
-
-    const toggleA11yState = useMemo(
-      () => ({ expanded: showCategories }),
-      [showCategories]
+      () => [
+        styles.searchBox,
+        horizontal && styles.searchBoxHorizontal,
+        isFocused && styles.searchBoxFocused,
+      ],
+      [horizontal, isFocused]
     );
 
     return (
       <View style={containerStyle}>
-        <View style={searchRowStyle}>
-          <View style={searchBoxStyle}>
-            <TextInput
-              style={styles.input}
-              placeholder="Cari lokasi atau judul laporan..."
-              placeholderTextColor={PLACEHOLDER_COLOR}
-              value={searchQuery}
-              onChangeText={onSearchChange}
-              onFocus={handleFocus}
-              onBlur={handleBlur}
-              autoCorrect={false}
-              accessibilityRole="search"
-              accessibilityLabel="Cari lokasi atau judul laporan"
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={handleClearSearch}
-                style={styles.clearBtn}
-                hitSlop={CLEAR_HIT_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel="Hapus kata kunci pencarian"
-              >
-                <Text style={styles.clearText}>×</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {onToggleCategories && (
+        <View style={searchBoxStyle}>
+          <TextInput
+            style={styles.input}
+            placeholder="Cari lokasi atau judul laporan..."
+            placeholderTextColor={PLACEHOLDER_COLOR}
+            value={searchQuery}
+            onChangeText={onSearchChange}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            autoCorrect={false}
+            accessibilityRole="search"
+            accessibilityLabel="Cari lokasi atau judul laporan"
+          />
+          {searchQuery.length > 0 && (
             <TouchableOpacity
-              onPress={onToggleCategories}
-              style={styles.toggleChip}
-              activeOpacity={0.78}
-              hitSlop={TOGGLE_HIT_SLOP}
+              onPress={handleClearSearch}
+              style={styles.clearBtn}
+              hitSlop={CLEAR_HIT_SLOP}
               accessibilityRole="button"
-              accessibilityLabel={
-                showCategories ? 'Sembunyikan filter kategori' : 'Tampilkan filter kategori'
-              }
-              accessibilityState={toggleA11yState}
+              accessibilityLabel="Hapus kata kunci pencarian"
             >
-              <Text style={styles.toggleChipText}>
-                {showCategories ? 'Tutup' : 'Cari'}
-              </Text>
+              <Text style={styles.clearText}>×</Text>
             </TouchableOpacity>
           )}
         </View>
 
-        {showCategories && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={horizontal ? styles.filterScrollHorizontal : undefined}
-            contentContainerStyle={styles.filterRow}
-          >
-            {CATEGORIES.map((cat) => (
-              <CategoryChip
-                key={cat}
-                category={cat}
-                isActive={selectedCategory === cat}
-                onSelect={onSelectCategory}
-              />
-            ))}
-          </ScrollView>
-        )}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={horizontal ? styles.filterScrollHorizontal : undefined}
+          contentContainerStyle={styles.filterRow}
+        >
+          {CATEGORIES.map((cat) => (
+            <CategoryChip
+              key={cat}
+              category={cat}
+              isActive={selectedCategory === cat}
+              onSelect={onSelectCategory}
+            />
+          ))}
+        </ScrollView>
       </View>
     );
   }
@@ -193,33 +163,27 @@ SearchFilterBar.displayName = 'SearchFilterBar';
 
 const styles = StyleSheet.create({
   container: {
-    gap: 8,
+    gap: 10,
   },
   containerHorizontal: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  searchRowHorizontal: {
-    flex: 1,
-    minWidth: 220,
-    maxWidth: 420,
-  },
   searchBox: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    paddingHorizontal: 12,
-    height: 38,
+    paddingHorizontal: 14,
+    height: 42,
     borderWidth: 1,
     borderColor: '#DCE5E1',
+  },
+  searchBoxHorizontal: {
+    flex: 1,
+    minWidth: 200,
+    maxWidth: 360,
   },
   searchBoxFocused: {
     backgroundColor: '#FFFFFF',
@@ -247,21 +211,6 @@ const styles = StyleSheet.create({
     color: '#64746F',
     fontWeight: '700',
   },
-  toggleChip: {
-    height: 38,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: '#EFF4F2',
-    borderWidth: 1,
-    borderColor: '#DCE5E1',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  toggleChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#2F6F5E',
-  },
   filterScrollHorizontal: {
     flexGrow: 0,
     flexShrink: 1,
@@ -269,14 +218,14 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     paddingVertical: 1,
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: '#EFF4F2',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DCE5E1',
   },

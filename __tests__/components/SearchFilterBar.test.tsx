@@ -108,4 +108,23 @@ describe('SearchFilterBar', () => {
         .accessibilityState
     ).toEqual({ selected: true });
   });
+
+  it('invokes optional onSearchFocus callback when search input is focused', async () => {
+    const onSearchFocus = jest.fn();
+
+    await render(
+      <SearchFilterBar
+        searchQuery=""
+        onSearchChange={jest.fn()}
+        selectedCategory="Semua"
+        onSelectCategory={jest.fn()}
+        onSearchFocus={onSearchFocus}
+      />
+    );
+
+    const searchInput = screen.getByLabelText('Cari lokasi atau judul laporan');
+    await fireEvent(searchInput, 'focus');
+
+    expect(onSearchFocus).toHaveBeenCalledTimes(1);
+  });
 });
