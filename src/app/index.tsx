@@ -9,6 +9,7 @@ import React, {
   type Ref,
 } from 'react';
 import {
+  AppState,
   StyleSheet,
   View,
   Text,
@@ -740,11 +741,49 @@ export default function HomeScreen() {
     }
   }, []);
 
+  useEffect(() => {
+    if (isWeb) {
+      return;
+    }
+
+    let isActive = true;
+    let previousState: string | null | undefined = AppState.currentState;
+
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      const resumedFromBackground =
+        (previousState === 'background' || previousState === 'inactive') &&
+        nextState === 'active';
+      previousState = nextState;
+
+      if (!resumedFromBackground) {
+        return;
+      }
+
+      void fetchInitialReports()
+        .then((remoteReports) => {
+          if (!isActive || remoteReports.length === 0) {
+            return;
+          }
+          for (let index = remoteReports.length - 1; index >= 0; index -= 1) {
+            addReport(remoteReports[index]);
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn('Sinkronisasi ulang laporan saat resume gagal:', error);
+        });
+    });
+
+    return () => {
+      isActive = false;
+      subscription.remove();
+    };
+  }, [addReport]);
+
   useEffect(
     () =>
       subscribeToReportStream(
         (report) => addReport(report),
-        (error) => console.error('Stream laporan real-time:', error),
+        (error) => console.warn('Stream laporan real-time:', error.message),
         (status) => setStreamStatus(status)
       ),
     [addReport]

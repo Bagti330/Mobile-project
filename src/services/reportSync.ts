@@ -289,11 +289,53 @@ export const subscribeToReportStream = (
 
   if (supabase) {
     let isClosed = false;
-    safeNotifyStatus(onStatusChange, 'connecting');
+    let activeChannel: ReturnType<typeof supabase.channel> | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryAttempt = 0;
 
-    const channel = supabase
-      .channel('public-reports-stream')
-      .on(
+    const detachActiveChannel = () => {
+      if (!activeChannel) {
+        return;
+      }
+      const channelToRemove = activeChannel;
+      activeChannel = null;
+      try {
+        void supabase.removeChannel(channelToRemove);
+      } catch (error: unknown) {
+        console.warn(
+          'Gagal membersihkan channel realtime Supabase:',
+          extractSyncErrorMessage(error, 'Cleanup channel Supabase gagal.')
+        );
+      }
+    };
+
+    const scheduleReconnect = () => {
+      if (isClosed || retryTimer !== undefined) {
+        return;
+      }
+      const delay = Math.min(3000 * 2 ** retryAttempt, 30_000);
+      retryAttempt += 1;
+      safeNotifyStatus(onStatusChange, 'reconnecting');
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        if (!isClosed) {
+          connectChannel();
+        }
+      }, delay);
+    };
+
+    const connectChannel = () => {
+      if (isClosed) {
+        return;
+      }
+
+      detachActiveChannel();
+      safeNotifyStatus(
+        onStatusChange,
+        retryAttempt === 0 ? 'connecting' : 'reconnecting'
+      );
+
+      const channel = supabase.channel('public-reports-stream').on(
         'postgres_changes',
         {
           event: 'INSERT',
@@ -325,37 +367,44 @@ export const subscribeToReportStream = (
             );
           }
         }
-      )
-      .subscribe((status: string) => {
-        if (isClosed) {
+      );
+
+      activeChannel = channel;
+
+      channel.subscribe((status: string) => {
+        if (isClosed || activeChannel !== channel) {
           return;
         }
         if (status === 'SUBSCRIBED') {
+          retryAttempt = 0;
+          if (retryTimer !== undefined) {
+            clearTimeout(retryTimer);
+            retryTimer = undefined;
+          }
           safeNotifyStatus(onStatusChange, 'connected');
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          safeNotifyStatus(onStatusChange, 'error');
-          safeNotifyError(
-            onError,
-            new Error(`Koneksi realtime Supabase bermasalah (${status}).`)
-          );
-        } else if (status === 'CLOSED') {
-          safeNotifyStatus(onStatusChange, 'reconnecting');
+        } else if (
+          status === 'CHANNEL_ERROR' ||
+          status === 'TIMED_OUT' ||
+          status === 'CLOSED'
+        ) {
+          detachActiveChannel();
+          scheduleReconnect();
         }
       });
+    };
+
+    connectChannel();
 
     return () => {
       if (isClosed) {
         return;
       }
       isClosed = true;
-      try {
-        void supabase.removeChannel(channel);
-      } catch (error: unknown) {
-        console.error(
-          'Gagal membersihkan channel realtime Supabase:',
-          extractSyncErrorMessage(error, 'Cleanup channel Supabase gagal.')
-        );
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
       }
+      detachActiveChannel();
       safeNotifyStatus(onStatusChange, 'idle');
     };
   }

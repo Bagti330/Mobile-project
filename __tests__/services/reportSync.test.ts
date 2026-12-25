@@ -363,6 +363,63 @@ describe('reportSync', () => {
     expect(statuses.filter((status) => status === 'idle')).toHaveLength(1);
   });
 
+  it('recovers gracefully from transient Supabase CHANNEL_ERROR via backoff reconnect and clears timer on cleanup', () => {
+    const subscribeHandlers: Array<(status: string) => void> = [];
+    const createdChannels: MockSupabaseChannel[] = [];
+
+    const createMockChannel = (): MockSupabaseChannel => {
+      const channel: MockSupabaseChannel = {
+        on: jest.fn(),
+        subscribe: jest.fn(),
+      };
+      channel.on.mockImplementation(() => channel);
+      channel.subscribe.mockImplementation((callback: (status: string) => void) => {
+        subscribeHandlers.push(callback);
+        return channel;
+      });
+      createdChannels.push(channel);
+      return channel;
+    };
+
+    const removeChannelMock = jest.fn(async () => 'ok');
+    const supabaseMock: MockSupabaseClient = {
+      from: jest.fn(),
+      channel: jest.fn(() => createMockChannel()),
+      removeChannel: removeChannelMock,
+    };
+
+    const reportSync = loadReportSyncModule({ supabaseClient: supabaseMock });
+    const onReport = jest.fn();
+    const onError = jest.fn();
+    const statuses: ReportStreamStatus[] = [];
+
+    const cleanup = reportSync.subscribeToReportStream(
+      onReport,
+      onError,
+      (status) => statuses.push(status)
+    );
+
+    expect(supabaseMock.channel).toHaveBeenCalledTimes(1);
+    subscribeHandlers[0]('CHANNEL_ERROR');
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(statuses).toContain('reconnecting');
+    expect(removeChannelMock).toHaveBeenCalledWith(createdChannels[0]);
+    expect(jest.getTimerCount()).toBe(1);
+
+    jest.advanceTimersByTime(3000);
+    expect(supabaseMock.channel).toHaveBeenCalledTimes(2);
+    subscribeHandlers[1]('SUBSCRIBED');
+    expect(statuses[statuses.length - 1]).toBe('connected');
+
+    subscribeHandlers[1]('TIMED_OUT');
+    expect(jest.getTimerCount()).toBe(1);
+
+    cleanup();
+    expect(jest.getTimerCount()).toBe(0);
+    expect(statuses[statuses.length - 1]).toBe('idle');
+  });
+
   it('receives valid WebSocket report payloads when Supabase is not configured', () => {
     const reportSync = loadReportSyncModule({
       wsUrl: 'wss://api.civicpulse.test/ws/reports',
