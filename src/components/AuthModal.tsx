@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -11,21 +12,24 @@ import {
   TouchableOpacity,
   View,
   useWindowDimensions,
+  type ImageSourcePropType,
   type ViewStyle,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 
 import { loginAccount, registerAccount } from '../services/authService';
 
-type AuthMode = 'login' | 'register';
+export type AuthMode = 'welcome' | 'login' | 'register';
+
 type FocusedAuthField = 'fullName' | 'nik' | 'email' | 'password' | null;
 
 interface AuthModalProps {
@@ -36,8 +40,13 @@ interface AuthModalProps {
   onAuthSuccess?: () => void;
 }
 
+const EARTH_HERO_IMAGE = require('../../assets/images/earth-hero.png') as ImageSourcePropType;
+
+const WELCOME_GRADIENT_COLORS = ['#4E856B', '#2F6F5E', '#1B4337'] as const;
+const HEADER_GRADIENT_COLORS = ['#3F7A61', '#2B5E4E'] as const;
+
 const PLACEHOLDER_COLOR = '#85948E';
-const CLOSE_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
+const ICON_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 const BUTTON_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
 
 const extractErrorMessage = (error: unknown, fallback: string): string => {
@@ -51,14 +60,14 @@ export const AuthModal = React.memo(
   ({
     visible,
     reasonMessage = null,
-    initialMode = 'login',
+    initialMode = 'welcome',
     onClose,
     onAuthSuccess,
   }: AuthModalProps) => {
     const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
     const isLandscape = width > height;
-    const isCenteredDialog = isLandscape || width >= 640;
+    const isWideDesktop = width >= 720;
 
     const [mode, setMode] = useState<AuthMode>(initialMode);
     const [fullName, setFullName] = useState('');
@@ -69,86 +78,113 @@ export const AuthModal = React.memo(
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [focusedField, setFocusedField] = useState<FocusedAuthField>(null);
 
-    const modalOpacity = useSharedValue(0);
-    const modalScale = useSharedValue(0.94);
-    const modalTranslateY = useSharedValue(24);
+    const screenOpacity = useSharedValue(visible ? 1 : 0);
+    const screenTranslateY = useSharedValue(visible ? 0 : 18);
 
     useEffect(() => {
       if (visible) {
         setMode(initialMode);
         setErrorMessage(null);
-        modalOpacity.value = 0;
-        modalScale.value = 0.94;
-        modalTranslateY.value = 24;
+        setFocusedField(null);
+      } else {
+        setFocusedField(null);
+      }
+    }, [initialMode, visible]);
 
-        modalOpacity.value = withTiming(1, {
-          duration: 210,
+    useEffect(() => {
+      if (visible) {
+        screenOpacity.value = withTiming(1, {
+          duration: 240,
           easing: Easing.out(Easing.cubic),
         });
-        modalScale.value = withSpring(1, {
-          damping: 18,
-          stiffness: 240,
-          mass: 0.8,
-        });
-        modalTranslateY.value = withSpring(0, {
-          damping: 20,
-          stiffness: 240,
-          mass: 0.8,
+        screenTranslateY.value = withTiming(0, {
+          duration: 260,
+          easing: Easing.out(Easing.cubic),
         });
       } else {
-        modalOpacity.value = 0;
-        modalScale.value = 0.94;
-        modalTranslateY.value = 24;
-        setFocusedField(null);
+        screenOpacity.value = 0;
+        screenTranslateY.value = 18;
       }
 
       return () => {
-        cancelAnimation(modalOpacity);
-        cancelAnimation(modalScale);
-        cancelAnimation(modalTranslateY);
+        cancelAnimation(screenOpacity);
+        cancelAnimation(screenTranslateY);
       };
-    }, [initialMode, modalOpacity, modalScale, modalTranslateY, visible]);
+    }, [screenOpacity, screenTranslateY, visible]);
 
-    const modalAnimatedStyle = useAnimatedStyle(() => ({
-      opacity: modalOpacity.value,
-      transform: [
-        { translateY: modalTranslateY.value },
-        { scale: modalScale.value },
-      ],
+    const animatedContainerStyle = useAnimatedStyle(() => ({
+      opacity: screenOpacity.value,
+      transform: [{ translateY: screenTranslateY.value }],
     }));
 
-    const overlayStyle = useMemo(
-      () => [styles.overlay, isCenteredDialog && styles.overlayCentered],
-      [isCenteredDialog]
-    );
-
-    const cardDimensionsStyle = useMemo<ViewStyle>(() => {
-      const horizontalSafe = Math.max(insets.left + insets.right, 32);
+    const modalFrameStyle = useMemo<ViewStyle>(() => {
+      if (isWideDesktop) {
+        return {
+          width: Math.min(width - 48, 460),
+          height: Math.min(Math.round(height * 0.9), 780),
+          borderRadius: 30,
+          overflow: 'hidden',
+        };
+      }
       return {
-        width: isCenteredDialog ? Math.min(width - horizontalSafe, 520) : width,
-        maxHeight: Math.round(height * (isLandscape ? 0.92 : 0.9)),
-        paddingHorizontal: 20,
-        paddingTop: 12,
-        paddingBottom: Math.max(insets.bottom, 16),
+        flex: 1,
+        width: '100%',
+        height: '100%',
       };
-    }, [height, insets.bottom, insets.left, insets.right, isCenteredDialog, isLandscape, width]);
+    }, [height, isWideDesktop, width]);
 
-    const scrollContentStyle = useMemo(
-      () => [
-        styles.scrollContent,
-        { paddingBottom: Math.max(insets.bottom + 12, 20) },
-      ],
-      [insets.bottom]
+    const topInsetPadding = isWideDesktop ? 18 : Math.max(insets.top + 10, 18);
+    const bottomInsetPadding = isWideDesktop ? 24 : Math.max(insets.bottom + 20, 26);
+
+    const welcomePaddingStyle = useMemo<ViewStyle>(
+      () => ({
+        paddingTop: topInsetPadding,
+        paddingBottom: bottomInsetPadding,
+        paddingHorizontal: Math.max(insets.left + 24, insets.right + 24, 24),
+      }),
+      [bottomInsetPadding, insets.left, insets.right, topInsetPadding]
     );
 
-    const handleSelectLogin = useCallback(() => {
-      setMode('login');
+    const formHeaderStyle = useMemo<ViewStyle>(() => {
+      const targetHeight = isWideDesktop
+        ? 236
+        : isLandscape
+          ? Math.max(Math.round(height * 0.36), 168)
+          : Math.max(Math.round(height * 0.34), 232);
+      return {
+        minHeight: targetHeight,
+        paddingTop: topInsetPadding,
+        paddingBottom: 42,
+        paddingHorizontal: Math.max(insets.left + 22, insets.right + 22, 22),
+      };
+    }, [height, insets.left, insets.right, isLandscape, isWideDesktop, topInsetPadding]);
+
+    const formScrollContentStyle = useMemo<ViewStyle>(
+      () => ({
+        paddingHorizontal: Math.max(insets.left + 24, insets.right + 24, 24),
+        paddingTop: 26,
+        paddingBottom: bottomInsetPadding + 12,
+        gap: 14,
+      }),
+      [bottomInsetPadding, insets.left, insets.right]
+    );
+
+    const handleGoToWelcome = useCallback(() => {
+      setMode('welcome');
       setErrorMessage(null);
+      setFocusedField(null);
     }, []);
 
-    const handleSelectRegister = useCallback(() => {
+    const handleGoToLogin = useCallback(() => {
+      setMode('login');
+      setErrorMessage(null);
+      setFocusedField(null);
+    }, []);
+
+    const handleGoToRegister = useCallback(() => {
       setMode('register');
       setErrorMessage(null);
+      setFocusedField(null);
     }, []);
 
     const handleFocusName = useCallback(() => setFocusedField('fullName'), []);
@@ -158,6 +194,10 @@ export const AuthModal = React.memo(
     const handleBlurField = useCallback(() => setFocusedField(null), []);
 
     const handleSubmit = useCallback(async () => {
+      if (mode === 'welcome') {
+        return;
+      }
+
       setErrorMessage(null);
       setIsSubmitting(true);
 
@@ -185,8 +225,8 @@ export const AuthModal = React.memo(
           extractErrorMessage(
             error,
             mode === 'register'
-              ? 'Pendaftaran akun gagal. Periksa data Anda.'
-              : 'Gagal masuk ke akun. Periksa email dan kata sandi.'
+              ? 'Pendaftaran akun gagal. Periksa kembali data Anda.'
+              : 'Gagal masuk ke akun. Periksa email dan kata sandi Anda.'
           )
         );
       } finally {
@@ -194,18 +234,12 @@ export const AuthModal = React.memo(
       }
     }, [email, fullName, mode, nik, onAuthSuccess, onClose, password]);
 
-    const loginTabA11yState = useMemo(
-      () => ({ selected: mode === 'login' }),
-      [mode]
-    );
-    const registerTabA11yState = useMemo(
-      () => ({ selected: mode === 'register' }),
-      [mode]
-    );
     const submitA11yState = useMemo(
       () => ({ disabled: isSubmitting, busy: isSubmitting }),
       [isSubmitting]
     );
+
+    const isRegisterMode = mode === 'register';
 
     return (
       <Modal
@@ -215,214 +249,302 @@ export const AuthModal = React.memo(
         statusBarTranslucent={true}
         onRequestClose={onClose}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
-          style={overlayStyle}
-        >
+        <View style={[styles.backdrop, isWideDesktop && styles.backdropCentered]}>
+          <StatusBar style="light" animated />
+
           <Animated.View
-            style={[
-              styles.modalCard,
-              isCenteredDialog && styles.modalCardCentered,
-              cardDimensionsStyle,
-              modalAnimatedStyle,
-            ]}
+            style={[styles.modalShell, modalFrameStyle, animatedContainerStyle]}
           >
-            <View style={styles.dragHandle} />
-
-            <View style={styles.header}>
-              <View style={styles.headerTitleGroup}>
-                <Text style={styles.title}>Akun Pelapor</Text>
-                <Text style={styles.subtitle}>
-                  Masuk atau daftarkan akun dengan NIK terenkripsi
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                onPress={onClose}
-                style={styles.closeButton}
-                activeOpacity={0.75}
-                hitSlop={CLOSE_HIT_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel="Tutup halaman akun"
+            {mode === 'welcome' ? (
+              <LinearGradient
+                colors={WELCOME_GRADIENT_COLORS}
+                start={{ x: 0.2, y: 0 }}
+                end={{ x: 0.85, y: 1 }}
+                style={[styles.welcomeContainer, welcomePaddingStyle]}
               >
-                <Text style={styles.closeIcon}>×</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={scrollContentStyle}
-            >
-              {reasonMessage && (
-                <View style={styles.reasonBanner}>
-                  <Text style={styles.reasonText}>{reasonMessage}</Text>
-                </View>
-              )}
-
-              <View style={styles.tabTrack}>
-                <TouchableOpacity
-                  style={[
-                    styles.tabButton,
-                    mode === 'login' && styles.tabButtonActive,
-                  ]}
-                  onPress={handleSelectLogin}
-                  activeOpacity={0.85}
-                  hitSlop={BUTTON_HIT_SLOP}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tab Masuk"
-                  accessibilityState={loginTabA11yState}
-                >
-                  <Text
-                    style={[
-                      styles.tabText,
-                      mode === 'login' && styles.tabTextActive,
-                    ]}
+                <View style={styles.welcomeTopBar}>
+                  <View style={styles.topActionSpacer} />
+                  <Text style={styles.welcomeBrandText}>Civic Pulse</Text>
+                  <TouchableOpacity
+                    onPress={onClose}
+                    style={styles.topCircleButton}
+                    activeOpacity={0.78}
+                    hitSlop={ICON_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tutup halaman akun"
                   >
-                    Masuk
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.tabButton,
-                    mode === 'register' && styles.tabButtonActive,
-                  ]}
-                  onPress={handleSelectRegister}
-                  activeOpacity={0.85}
-                  hitSlop={BUTTON_HIT_SLOP}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tab Daftar Akun"
-                  accessibilityState={registerTabA11yState}
-                >
-                  <Text
-                    style={[
-                      styles.tabText,
-                      mode === 'register' && styles.tabTextActive,
-                    ]}
-                  >
-                    Daftar Akun
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {errorMessage && (
-                <View style={styles.errorBox} accessibilityRole="alert">
-                  <Text style={styles.errorText}>{errorMessage}</Text>
+                    <Text style={styles.topCircleButtonText}>×</Text>
+                  </TouchableOpacity>
                 </View>
-              )}
 
-              {mode === 'register' && (
-                <>
-                  <View style={styles.fieldSection}>
-                    <Text style={styles.label}>Nama Lengkap</Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        focusedField === 'fullName' && styles.inputFocused,
-                      ]}
-                      placeholder="Masukkan nama lengkap Anda"
-                      placeholderTextColor={PLACEHOLDER_COLOR}
-                      value={fullName}
-                      onChangeText={setFullName}
-                      onFocus={handleFocusName}
-                      onBlur={handleBlurField}
-                      accessibilityLabel="Input nama lengkap pelapor"
+                <ScrollView
+                  contentContainerStyle={styles.welcomeScrollBody}
+                  showsVerticalScrollIndicator={false}
+                >
+                  <View style={styles.heroArtworkStage}>
+                    <View style={styles.heroGlowOuter} />
+                    <View style={styles.heroGlowInner} />
+                    <Image
+                      source={EARTH_HERO_IMAGE}
+                      style={styles.welcomeHeroImage}
+                      resizeMode="contain"
+                      accessibilityLabel="Ilustrasi bumi Civic Pulse"
                     />
                   </View>
 
-                  <View style={styles.fieldSection}>
-                    <Text style={styles.label}>NIK (16 Digit Angka)</Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        focusedField === 'nik' && styles.inputFocused,
-                      ]}
-                      placeholder="Masukkan 16 digit NIK Anda"
-                      placeholderTextColor={PLACEHOLDER_COLOR}
-                      keyboardType="numeric"
-                      maxLength={16}
-                      value={nik}
-                      onChangeText={setNik}
-                      onFocus={handleFocusNik}
-                      onBlur={handleBlurField}
-                      accessibilityLabel="Input 16 digit NIK pendaftaran"
-                    />
-                    <Text style={styles.helperText}>
-                      Disimpan terenkripsi di perangkat dan tidak ditampilkan di laporan publik.
-                    </Text>
-                  </View>
-                </>
-              )}
-
-              <View style={styles.fieldSection}>
-                <Text style={styles.label}>Email</Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    focusedField === 'email' && styles.inputFocused,
-                  ]}
-                  placeholder="nama@email.com"
-                  placeholderTextColor={PLACEHOLDER_COLOR}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  value={email}
-                  onChangeText={setEmail}
-                  onFocus={handleFocusEmail}
-                  onBlur={handleBlurField}
-                  accessibilityLabel="Input alamat email"
-                />
-              </View>
-
-              <View style={styles.fieldSection}>
-                <Text style={styles.label}>Kata Sandi</Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    focusedField === 'password' && styles.inputFocused,
-                  ]}
-                  placeholder="Minimal 6 karakter"
-                  placeholderTextColor={PLACEHOLDER_COLOR}
-                  secureTextEntry={true}
-                  autoCapitalize="none"
-                  value={password}
-                  onChangeText={setPassword}
-                  onFocus={handleFocusPassword}
-                  onBlur={handleBlurField}
-                  accessibilityLabel="Input kata sandi akun"
-                />
-              </View>
-
-              <TouchableOpacity
-                style={[
-                  styles.submitButton,
-                  isSubmitting && styles.submitButtonDisabled,
-                ]}
-                onPress={() => {
-                  void handleSubmit();
-                }}
-                disabled={isSubmitting}
-                activeOpacity={0.85}
-                hitSlop={BUTTON_HIT_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  mode === 'register' ? 'Daftar dan masuk akun' : 'Masuk ke akun'
-                }
-                accessibilityState={submitA11yState}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.submitButtonText}>
-                    {mode === 'register' ? 'Daftar & Masuk' : 'Masuk'}
+                  <Text style={styles.welcomeTitle}>Civic Pulse</Text>
+                  <Text style={styles.welcomeSubtitle}>
+                    Bantu pantau, laporkan, dan jaga lingkungan kita bersama
                   </Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
+                </ScrollView>
+
+                <View style={styles.welcomeFooter}>
+                  {reasonMessage && (
+                    <View style={styles.welcomeReasonPill}>
+                      <Text style={styles.welcomeReasonText}>{reasonMessage}</Text>
+                    </View>
+                  )}
+
+                  <TouchableOpacity
+                    style={styles.coralPillButton}
+                    onPress={handleGoToRegister}
+                    activeOpacity={0.86}
+                    hitSlop={BUTTON_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel="Buka halaman Daftar Akun"
+                  >
+                    <Text style={styles.coralPillButtonText}>Daftar Akun</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.sageOutlinePillButton}
+                    onPress={handleGoToLogin}
+                    activeOpacity={0.86}
+                    hitSlop={BUTTON_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel="Buka halaman Masuk"
+                  >
+                    <Text style={styles.sageOutlinePillButtonText}>Masuk</Text>
+                  </TouchableOpacity>
+                </View>
+              </LinearGradient>
+            ) : (
+              <View style={styles.formScreenRoot}>
+                <LinearGradient
+                  colors={HEADER_GRADIENT_COLORS}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.formHeader, formHeaderStyle]}
+                >
+                  <View style={styles.formHeaderGlow} />
+
+                  <View style={styles.formHeaderNavRow}>
+                    <TouchableOpacity
+                      onPress={handleGoToWelcome}
+                      style={styles.topCircleButton}
+                      activeOpacity={0.78}
+                      hitSlop={ICON_HIT_SLOP}
+                      accessibilityRole="button"
+                      accessibilityLabel="Kembali ke halaman selamat datang"
+                    >
+                      <Text style={styles.backIconText}>{'<'}</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={onClose}
+                      style={styles.topCircleButton}
+                      activeOpacity={0.78}
+                      hitSlop={ICON_HIT_SLOP}
+                      accessibilityRole="button"
+                      accessibilityLabel="Tutup halaman akun"
+                    >
+                      <Text style={styles.topCircleButtonText}>×</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.formHeaderContentRow}>
+                    <View style={styles.formHeaderTextColumn}>
+                      <Text style={styles.formHeaderTitle}>
+                        {isRegisterMode ? 'Daftar akun\nbaru' : 'Masuk ke\nakun Anda'}
+                      </Text>
+                      <Text style={styles.formHeaderSubtitle}>
+                        {isRegisterMode
+                          ? 'Gabung bersama pelapor Civic Pulse!'
+                          : 'Selamat datang kembali!'}
+                      </Text>
+                    </View>
+
+                    <Image
+                      source={EARTH_HERO_IMAGE}
+                      style={styles.headerHeroImage}
+                      resizeMode="contain"
+                      accessibilityLabel="Ilustrasi bumi Civic Pulse"
+                    />
+                  </View>
+                </LinearGradient>
+
+                <KeyboardAvoidingView
+                  behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                  keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
+                  style={styles.curvedFormSheet}
+                >
+                  <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={formScrollContentStyle}
+                  >
+                    {reasonMessage && (
+                      <View style={styles.formReasonBanner}>
+                        <Text style={styles.formReasonText}>{reasonMessage}</Text>
+                      </View>
+                    )}
+
+                    {errorMessage && (
+                      <View style={styles.errorBox} accessibilityRole="alert">
+                        <Text style={styles.errorText}>{errorMessage}</Text>
+                      </View>
+                    )}
+
+                    {isRegisterMode && (
+                      <>
+                        <View style={styles.fieldSection}>
+                          <Text style={styles.label}>Nama Lengkap</Text>
+                          <TextInput
+                            style={[
+                              styles.input,
+                              focusedField === 'fullName' && styles.inputFocused,
+                            ]}
+                            placeholder="Nama lengkap Anda"
+                            placeholderTextColor={PLACEHOLDER_COLOR}
+                            value={fullName}
+                            onChangeText={setFullName}
+                            onFocus={handleFocusName}
+                            onBlur={handleBlurField}
+                            accessibilityLabel="Input nama lengkap pelapor"
+                          />
+                        </View>
+
+                        <View style={styles.fieldSection}>
+                          <Text style={styles.label}>NIK Pelapor (16 digit)</Text>
+                          <TextInput
+                            style={[
+                              styles.input,
+                              focusedField === 'nik' && styles.inputFocused,
+                            ]}
+                            placeholder="Masukkan 16 digit NIK"
+                            placeholderTextColor={PLACEHOLDER_COLOR}
+                            keyboardType="number-pad"
+                            maxLength={16}
+                            value={nik}
+                            onChangeText={setNik}
+                            onFocus={handleFocusNik}
+                            onBlur={handleBlurField}
+                            accessibilityLabel="Input 16 digit NIK pendaftaran"
+                          />
+                          <Text style={styles.helperText}>
+                            Disimpan terenkripsi di perangkat dan tidak ditampilkan di laporan publik.
+                          </Text>
+                        </View>
+                      </>
+                    )}
+
+                    <View style={styles.fieldSection}>
+                      <Text style={styles.label}>Email</Text>
+                      <TextInput
+                        style={[
+                          styles.input,
+                          focusedField === 'email' && styles.inputFocused,
+                        ]}
+                        placeholder="nama@email.com"
+                        placeholderTextColor={PLACEHOLDER_COLOR}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        value={email}
+                        onChangeText={setEmail}
+                        onFocus={handleFocusEmail}
+                        onBlur={handleBlurField}
+                        accessibilityLabel="Input alamat email"
+                      />
+                    </View>
+
+                    <View style={styles.fieldSection}>
+                      <Text style={styles.label}>Kata Sandi</Text>
+                      <TextInput
+                        style={[
+                          styles.input,
+                          focusedField === 'password' && styles.inputFocused,
+                        ]}
+                        placeholder={
+                          isRegisterMode
+                            ? 'Minimal 6 karakter'
+                            : 'Masukkan kata sandi'
+                        }
+                        placeholderTextColor={PLACEHOLDER_COLOR}
+                        secureTextEntry={true}
+                        autoCapitalize="none"
+                        value={password}
+                        onChangeText={setPassword}
+                        onFocus={handleFocusPassword}
+                        onBlur={handleBlurField}
+                        accessibilityLabel="Input kata sandi akun"
+                      />
+                    </View>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.coralPillButton,
+                        styles.submitSpacing,
+                        isSubmitting && styles.buttonDisabled,
+                      ]}
+                      onPress={() => {
+                        void handleSubmit();
+                      }}
+                      disabled={isSubmitting}
+                      activeOpacity={0.86}
+                      hitSlop={BUTTON_HIT_SLOP}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isRegisterMode
+                          ? 'Daftar sekarang'
+                          : 'Masuk ke akun'
+                      }
+                      accessibilityState={submitA11yState}
+                    >
+                      {isSubmitting ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Text style={styles.coralPillButtonText}>
+                          {isRegisterMode ? 'Daftar Sekarang' : 'Masuk'}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.switchModeLink}
+                      onPress={isRegisterMode ? handleGoToLogin : handleGoToRegister}
+                      activeOpacity={0.75}
+                      hitSlop={BUTTON_HIT_SLOP}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isRegisterMode
+                          ? 'Pindah ke halaman Masuk'
+                          : 'Pindah ke halaman Daftar Akun'
+                      }
+                    >
+                      <Text style={styles.switchModePrompt}>
+                        {isRegisterMode ? 'Sudah punya akun? ' : 'Belum punya akun? '}
+                        <Text style={styles.switchModeAccent}>
+                          {isRegisterMode ? 'Masuk' : 'Daftar'}
+                        </Text>
+                      </Text>
+                    </TouchableOpacity>
+                  </ScrollView>
+                </KeyboardAvoidingView>
+              </View>
+            )}
           </Animated.View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
     );
   }
@@ -431,133 +553,246 @@ export const AuthModal = React.memo(
 AuthModal.displayName = 'AuthModal';
 
 const styles = StyleSheet.create({
-  overlay: {
+  backdrop: {
     flex: 1,
     zIndex: 9999,
     elevation: 24,
-    backgroundColor: 'rgba(30, 41, 37, 0.42)',
-    justifyContent: 'flex-end',
+    backgroundColor: '#1B4337',
   },
-  overlayCentered: {
+  backdropCentered: {
+    backgroundColor: 'rgba(20, 42, 35, 0.58)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalShell: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.24,
+    shadowRadius: 20,
+    elevation: 24,
+  },
+  welcomeContainer: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  welcomeTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  topActionSpacer: {
+    width: 38,
+    height: 38,
+  },
+  welcomeBrandText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  topCircleButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topCircleButtonText: {
+    fontSize: 22,
+    lineHeight: 24,
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  backIconText: {
+    fontSize: 18,
+    lineHeight: 20,
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  welcomeScrollBody: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 16,
   },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    borderColor: '#DCE5E1',
-    shadowColor: '#1E2925',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
-    elevation: 24,
-  },
-  modalCardCentered: {
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: '#DCE5E1',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-  },
-  dragHandle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: '#CBD5D1',
-    alignSelf: 'center',
-    marginBottom: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  heroArtworkStage: {
+    width: 260,
+    height: 260,
     alignItems: 'center',
-    gap: 12,
-    paddingBottom: 12,
+    justifyContent: 'center',
     marginBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#EFF4F2',
   },
-  headerTitleGroup: {
-    flex: 1,
+  heroGlowOuter: {
+    position: 'absolute',
+    width: 248,
+    height: 248,
+    borderRadius: 124,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
-  title: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#1E2925',
+  heroGlowInner: {
+    position: 'absolute',
+    width: 196,
+    height: 196,
+    borderRadius: 98,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
-  subtitle: {
+  welcomeHeroImage: {
+    width: 220,
+    height: 220,
+  },
+  welcomeTitle: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    letterSpacing: -0.4,
+  },
+  welcomeSubtitle: {
+    fontSize: 14,
+    lineHeight: 22,
+    color: 'rgba(255, 255, 255, 0.86)',
+    textAlign: 'center',
+    marginTop: 10,
+    maxWidth: 300,
+  },
+  welcomeFooter: {
+    gap: 12,
+    width: '100%',
+  },
+  welcomeReasonPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 2,
+  },
+  welcomeReasonText: {
     fontSize: 12,
-    color: '#64746F',
-    marginTop: 2,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    textAlign: 'center',
   },
-  closeButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#EFF4F2',
+  coralPillButton: {
+    width: '100%',
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: '#E07A52',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#8F3E1E',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.26,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  coralPillButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  sageOutlinePillButton: {
+    width: '100%',
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeIcon: {
-    fontSize: 22,
-    lineHeight: 24,
-    color: '#1E2925',
-    fontWeight: '600',
+  sageOutlinePillButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
-  scrollContent: {
-    gap: 14,
+  formScreenRoot: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
   },
-  reasonBanner: {
+  formHeader: {
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+  formHeaderGlow: {
+    position: 'absolute',
+    right: -12,
+    bottom: -14,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  formHeaderNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  formHeaderContentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  formHeaderTextColumn: {
+    flex: 1,
+    paddingBottom: 6,
+  },
+  formHeaderTitle: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  formHeaderSubtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: 'rgba(255, 255, 255, 0.86)',
+    marginTop: 6,
+  },
+  headerHeroImage: {
+    width: 120,
+    height: 120,
+    flexShrink: 0,
+  },
+  curvedFormSheet: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+    marginTop: -26,
+    overflow: 'hidden',
+  },
+  formReasonBanner: {
     backgroundColor: '#EFF4F2',
     borderWidth: 1,
     borderColor: '#DCE5E1',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  reasonText: {
+  formReasonText: {
     fontSize: 12,
     fontWeight: '600',
     color: '#235347',
     lineHeight: 18,
   },
-  tabTrack: {
-    flexDirection: 'row',
-    backgroundColor: '#F6F8F7',
-    borderWidth: 1,
-    borderColor: '#DCE5E1',
-    borderRadius: 14,
-    padding: 4,
-    gap: 6,
-  },
-  tabButton: {
-    flex: 1,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabButtonActive: {
-    backgroundColor: '#2F6F5E',
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64746F',
-  },
-  tabTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
   errorBox: {
     backgroundColor: '#FDF2F2',
     borderWidth: 1,
     borderColor: '#F4D0D0',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
@@ -577,17 +812,16 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   input: {
-    height: 46,
-    backgroundColor: '#F6F8F7',
+    height: 48,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DCE5E1',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 14,
     fontSize: 14,
     color: '#1E2925',
   },
   inputFocused: {
-    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
     borderColor: '#2F6F5E',
   },
@@ -596,28 +830,23 @@ const styles = StyleSheet.create({
     color: '#64746F',
     marginTop: 5,
   },
-  submitButton: {
-    width: '100%',
-    height: 50,
-    borderRadius: 14,
-    backgroundColor: '#2F6F5E',
-    borderWidth: 1,
-    borderColor: '#235347',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-    shadowColor: '#235347',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
+  submitSpacing: {
+    marginTop: 6,
   },
-  submitButtonDisabled: {
+  buttonDisabled: {
     opacity: 0.65,
   },
-  submitButtonText: {
-    color: '#FFFFFF',
+  switchModeLink: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+  },
+  switchModePrompt: {
+    fontSize: 13,
+    color: '#64746F',
+  },
+  switchModeAccent: {
+    color: '#2F6F5E',
     fontWeight: '700',
-    fontSize: 15,
   },
 });

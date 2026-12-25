@@ -80,6 +80,7 @@ jest.mock('expo-location', () => ({
 }));
 
 jest.mock('react-native-reanimated', () => {
+  const react = jest.requireActual<typeof import('react')>('react');
   const reactNative = jest.requireActual<typeof import('react-native')>('react-native');
 
   const createLayoutAnimationBuilder = () => ({
@@ -99,7 +100,10 @@ jest.mock('react-native-reanimated', () => {
     View: reactNative.View,
     Text: reactNative.Text,
     ScrollView: reactNative.ScrollView,
-    useSharedValue: <T,>(initialValue: T) => ({ value: initialValue }),
+    useSharedValue: <T,>(initialValue: T) => {
+      const ref = react.useRef({ value: initialValue });
+      return ref.current;
+    },
     useAnimatedStyle: (updater: () => Record<string, unknown>) => updater(),
     withTiming: <T,>(toValue: T): T => toValue,
     withSpring: <T,>(toValue: T): T => toValue,
