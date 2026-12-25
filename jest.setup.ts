@@ -127,6 +127,19 @@ jest.mock('expo-linear-gradient', () => {
   };
 });
 
+jest.mock('react-native-svg', () => {
+  const reactNative = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: reactNative.View,
+    Svg: reactNative.View,
+    G: reactNative.View,
+    Path: reactNative.View,
+    Circle: reactNative.View,
+    Ellipse: reactNative.View,
+  };
+});
+
 jest.mock('@/services/supabaseClient', () => ({
   getSupabaseClient: jest.fn(() => null),
 }));

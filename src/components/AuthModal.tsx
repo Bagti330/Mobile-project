@@ -13,6 +13,7 @@ import {
   View,
   useWindowDimensions,
   type ImageSourcePropType,
+  type ImageStyle,
   type ViewStyle,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -27,6 +28,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { loginAccount, registerAccount } from '../services/authService';
+import { HeaderLeafBackdrop, WelcomeLeafBackdrop } from './AuthLeafDecor';
 
 export type AuthMode = 'welcome' | 'login' | 'register';
 
@@ -147,17 +149,34 @@ export const AuthModal = React.memo(
 
     const formHeaderStyle = useMemo<ViewStyle>(() => {
       const targetHeight = isWideDesktop
-        ? 236
+        ? 252
         : isLandscape
-          ? Math.max(Math.round(height * 0.36), 168)
-          : Math.max(Math.round(height * 0.34), 232);
+          ? Math.max(Math.round(height * 0.38), 182)
+          : Math.max(Math.round(height * 0.35), 258);
       return {
         minHeight: targetHeight,
         paddingTop: topInsetPadding,
-        paddingBottom: 42,
+        paddingBottom: 38,
         paddingHorizontal: Math.max(insets.left + 22, insets.right + 22, 22),
       };
     }, [height, insets.left, insets.right, isLandscape, isWideDesktop, topInsetPadding]);
+
+    const headerHeroSizeStyle = useMemo<ImageStyle>(() => {
+      const size = isLandscape && !isWideDesktop ? 118 : 152;
+      return {
+        width: size,
+        height: size,
+      };
+    }, [isLandscape, isWideDesktop]);
+
+    const headerHeroHaloStyle = useMemo<ViewStyle>(() => {
+      const haloSize = isLandscape && !isWideDesktop ? 128 : 164;
+      return {
+        width: haloSize,
+        height: haloSize,
+        borderRadius: haloSize / 2,
+      };
+    }, [isLandscape, isWideDesktop]);
 
     const formScrollContentStyle = useMemo<ViewStyle>(
       () => ({
@@ -262,6 +281,8 @@ export const AuthModal = React.memo(
                 end={{ x: 0.85, y: 1 }}
                 style={[styles.welcomeContainer, welcomePaddingStyle]}
               >
+                <WelcomeLeafBackdrop />
+
                 <View style={styles.welcomeTopBar}>
                   <View style={styles.topActionSpacer} />
                   <Text style={styles.welcomeBrandText}>Civic Pulse</Text>
@@ -336,7 +357,7 @@ export const AuthModal = React.memo(
                   end={{ x: 1, y: 1 }}
                   style={[styles.formHeader, formHeaderStyle]}
                 >
-                  <View style={styles.formHeaderGlow} />
+                  <HeaderLeafBackdrop />
 
                   <View style={styles.formHeaderNavRow}>
                     <TouchableOpacity
@@ -374,12 +395,18 @@ export const AuthModal = React.memo(
                       </Text>
                     </View>
 
-                    <Image
-                      source={EARTH_HERO_IMAGE}
-                      style={styles.headerHeroImage}
-                      resizeMode="contain"
-                      accessibilityLabel="Ilustrasi bumi Civic Pulse"
-                    />
+                    <View style={styles.headerHeroStage}>
+                      <View
+                        pointerEvents="none"
+                        style={[styles.headerHeroHalo, headerHeroHaloStyle]}
+                      />
+                      <Image
+                        source={EARTH_HERO_IMAGE}
+                        style={headerHeroSizeStyle}
+                        resizeMode="contain"
+                        accessibilityLabel="Ilustrasi bumi Civic Pulse"
+                      />
+                    </View>
                   </View>
                 </LinearGradient>
 
@@ -629,17 +656,17 @@ const styles = StyleSheet.create({
   },
   heroGlowOuter: {
     position: 'absolute',
-    width: 248,
-    height: 248,
-    borderRadius: 124,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    width: 256,
+    height: 256,
+    borderRadius: 128,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
   heroGlowInner: {
     position: 'absolute',
-    width: 196,
-    height: 196,
-    borderRadius: 98,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    width: 204,
+    height: 204,
+    borderRadius: 102,
+    backgroundColor: 'rgba(255, 255, 255, 0.09)',
   },
   welcomeHeroImage: {
     width: 220,
@@ -723,30 +750,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     overflow: 'hidden',
   },
-  formHeaderGlow: {
-    position: 'absolute',
-    right: -12,
-    bottom: -14,
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-  },
   formHeaderNavRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 8,
+    zIndex: 4,
   },
   formHeaderContentRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 8,
+    zIndex: 2,
   },
   formHeaderTextColumn: {
     flex: 1,
-    paddingBottom: 6,
+    paddingRight: 8,
+    paddingBottom: 14,
   },
   formHeaderTitle: {
     fontSize: 28,
@@ -761,10 +782,17 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.86)',
     marginTop: 6,
   },
-  headerHeroImage: {
-    width: 120,
-    height: 120,
+  headerHeroStage: {
+    alignItems: 'center',
+    justifyContent: 'center',
     flexShrink: 0,
+    marginTop: -16,
+    marginBottom: 8,
+    marginRight: -2,
+  },
+  headerHeroHalo: {
+    position: 'absolute',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   curvedFormSheet: {
     flex: 1,
