@@ -16,6 +16,7 @@ import {
   Pressable,
   TouchableOpacity,
   FlatList,
+  PanResponder,
   useWindowDimensions,
   LayoutAnimation,
   UIManager,
@@ -25,7 +26,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
@@ -72,6 +72,8 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 type NativeMapLayerType = 'hybrid' | 'standard';
 
 type NativeMapViewMapType = 'hybrid' | 'hybridFlyover' | 'standard';
+
+type BottomSheetState = 'collapsed' | 'half' | 'expanded';
 
 interface NativeMapRegion {
   latitude: number;
@@ -127,13 +129,11 @@ interface ReportListItemProps {
 const isWeb = Platform.OS === 'web';
 const DEFAULT_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
-const MAP_FADE_COLORS = [
-  'rgba(246, 248, 247, 0)',
-  'rgba(246, 248, 247, 0.65)',
-  '#F6F8F7',
-] as const;
-
-const SHEET_TOP_HIGHLIGHT_COLORS = ['#FFFFFF', '#F6F8F7'] as const;
+const SHEET_SPRING_CONFIG = {
+  damping: 22,
+  stiffness: 240,
+  mass: 0.85,
+};
 
 const nativeMapsModule: NativeMapsModule | null = isWeb
   ? null
@@ -282,20 +282,180 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | 'Semua'>('Semua');
   const [streamStatus, setStreamStatus] = useState<ReportStreamStatus>('idle');
-  const [isHeaderExpanded, setIsHeaderExpanded] = useState(true);
+  const [showCategories, setShowCategories] = useState(true);
   const [mapType, setMapType] = useState<NativeMapLayerType>('hybrid');
+  const [sheetState, setSheetState] = useState<BottomSheetState>('half');
 
   const nativeMapRef = useRef<NativeMapHandle | null>(null);
   const isNativeMapReadyRef = useRef(false);
   const hasCenteredOnUserRef = useRef(false);
 
+  const expandedHeight = useMemo(
+    () => Math.max(Math.round(height * 0.82), 340),
+    [height]
+  );
+  const halfHeight = useMemo(
+    () => Math.min(Math.max(Math.round(height * 0.48), 220), expandedHeight - 80),
+    [expandedHeight, height]
+  );
+  const collapsedHeight = useMemo(
+    () => Math.min(94 + insets.bottom, halfHeight - 60),
+    [halfHeight, insets.bottom]
+  );
+
+  const halfOffset = useMemo(
+    () => Math.max(expandedHeight - halfHeight, 0),
+    [expandedHeight, halfHeight]
+  );
+  const collapsedOffset = useMemo(
+    () => Math.max(expandedHeight - collapsedHeight, halfOffset),
+    [collapsedHeight, expandedHeight, halfOffset]
+  );
+
+  const sheetTranslateY = useSharedValue(halfOffset);
+  const sheetCurrentOffsetRef = useRef(halfOffset);
+  const dragStartOffsetRef = useRef(halfOffset);
+  const sheetStateRef = useRef<BottomSheetState>('half');
+  const detentMetricsRef = useRef({ halfOffset, collapsedOffset });
+  detentMetricsRef.current = { halfOffset, collapsedOffset };
+  sheetStateRef.current = sheetState;
+
   const fabScale = useSharedValue(1);
+
+  const getOffsetForState = useCallback(
+    (target: BottomSheetState): number => {
+      if (target === 'expanded') {
+        return 0;
+      }
+      if (target === 'collapsed') {
+        return detentMetricsRef.current.collapsedOffset;
+      }
+      return detentMetricsRef.current.halfOffset;
+    },
+    []
+  );
+
+  const snapToSheetState = useCallback(
+    (target: BottomSheetState) => {
+      const nextOffset = getOffsetForState(target);
+      sheetCurrentOffsetRef.current = nextOffset;
+      sheetStateRef.current = target;
+      setSheetState(target);
+      sheetTranslateY.value = withSpring(nextOffset, SHEET_SPRING_CONFIG);
+    },
+    [getOffsetForState, sheetTranslateY]
+  );
+
+  const handleCycleSheetState = useCallback(() => {
+    const current = sheetStateRef.current;
+    if (current === 'collapsed') {
+      snapToSheetState('half');
+      return;
+    }
+    if (current === 'half') {
+      snapToSheetState('expanded');
+      return;
+    }
+    snapToSheetState('collapsed');
+  }, [snapToSheetState]);
+
+  useEffect(() => {
+    if (isLandscape) {
+      return;
+    }
+    const targetOffset = getOffsetForState(sheetStateRef.current);
+    sheetCurrentOffsetRef.current = targetOffset;
+    sheetTranslateY.value = targetOffset;
+  }, [collapsedOffset, getOffsetForState, halfOffset, isLandscape, sheetTranslateY]);
 
   useEffect(() => {
     return () => {
       cancelAnimation(fabScale);
+      cancelAnimation(sheetTranslateY);
     };
-  }, [fabScale]);
+  }, [fabScale, sheetTranslateY]);
+
+  const sheetPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_, gestureState) =>
+          Math.abs(gestureState.dy) > 5 &&
+          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+        onPanResponderGrant: () => {
+          cancelAnimation(sheetTranslateY);
+          dragStartOffsetRef.current = sheetCurrentOffsetRef.current;
+        },
+        onPanResponderMove: (_, gestureState) => {
+          const maxOffset = detentMetricsRef.current.collapsedOffset;
+          const clampedY = Math.min(
+            Math.max(dragStartOffsetRef.current + gestureState.dy, 0),
+            maxOffset
+          );
+          sheetCurrentOffsetRef.current = clampedY;
+          sheetTranslateY.value = clampedY;
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          const { halfOffset: currentHalf, collapsedOffset: currentCollapsed } =
+            detentMetricsRef.current;
+          const releaseY = Math.min(
+            Math.max(dragStartOffsetRef.current + gestureState.dy, 0),
+            currentCollapsed
+          );
+
+          if (gestureState.vy < -0.45) {
+            if (releaseY > currentHalf) {
+              snapToSheetState('half');
+            } else {
+              snapToSheetState('expanded');
+            }
+            return;
+          }
+
+          if (gestureState.vy > 0.45) {
+            if (releaseY < currentHalf) {
+              snapToSheetState('half');
+            } else {
+              snapToSheetState('collapsed');
+            }
+            return;
+          }
+
+          const distExpanded = Math.abs(releaseY);
+          const distHalf = Math.abs(releaseY - currentHalf);
+          const distCollapsed = Math.abs(releaseY - currentCollapsed);
+
+          if (distExpanded <= distHalf && distExpanded <= distCollapsed) {
+            snapToSheetState('expanded');
+          } else if (distHalf <= distCollapsed) {
+            snapToSheetState('half');
+          } else {
+            snapToSheetState('collapsed');
+          }
+        },
+        onPanResponderTerminate: () => {
+          snapToSheetState(sheetStateRef.current);
+        },
+      }),
+    [sheetTranslateY, snapToSheetState]
+  );
+
+  const sheetAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetTranslateY.value }],
+  }));
+
+  const controlsFadeThreshold = Math.max(halfOffset * 0.55, 40);
+
+  const portraitControlsAnimatedStyle = useAnimatedStyle(() => {
+    const progress = Math.min(
+      Math.max(sheetTranslateY.value / controlsFadeThreshold, 0),
+      1
+    );
+    return {
+      opacity: progress,
+      transform: [{ translateY: sheetTranslateY.value }],
+    };
+  }, [controlsFadeThreshold]);
 
   const fabAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: fabScale.value }],
@@ -330,9 +490,9 @@ export default function HomeScreen() {
     setSelectedCategory('Semua');
   }, []);
 
-  const toggleHeader = useCallback(() => {
+  const handleToggleCategories = useCallback(() => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setIsHeaderExpanded((prev) => !prev);
+    setShowCategories((prev) => !prev);
   }, []);
 
   const handleToggleMapType = useCallback(() => {
@@ -457,6 +617,9 @@ export default function HomeScreen() {
   const handleSelectReport = useCallback(
     (item: ReportItem) => {
       setSelectedReport(item);
+      if (!isLandscape && sheetStateRef.current === 'expanded') {
+        snapToSheetState('half');
+      }
       if (!isWeb) {
         animateNativeMapTo(
           item.coordinate.latitude,
@@ -465,7 +628,7 @@ export default function HomeScreen() {
         );
       }
     },
-    [animateNativeMapTo, setSelectedReport]
+    [animateNativeMapTo, isLandscape, setSelectedReport, snapToSheetState]
   );
 
   const handleCloseDetail = useCallback(() => {
@@ -588,54 +751,72 @@ export default function HomeScreen() {
     ]
   );
 
-  const mapPaneStyle = useMemo<ViewStyle>(() => {
-    if (isLandscape) {
-      return {
-        width: Math.round(width * 0.5),
-        height: '100%',
-      };
-    }
-    return {
-      width: '100%',
-      height: Math.round(height * 0.5),
-    };
-  }, [height, isLandscape, width]);
+  const landscapeMapPaneStyle = useMemo<ViewStyle>(
+    () => ({
+      width: Math.round(width * 0.5),
+      height: '100%',
+    }),
+    [width]
+  );
 
-  const floatingHeaderStyle = useMemo<ViewStyle>(
+  const floatingSearchStyle = useMemo<ViewStyle>(
     () => ({
       top: Math.max(insets.top + 8, 12),
       left: Math.max(insets.left + 12, 14),
       right: isLandscape ? 28 : Math.max(insets.right + 12, 14),
-      paddingVertical: isCompactLandscape ? 8 : 10,
-      paddingHorizontal: 14,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
     }),
-    [insets.left, insets.right, insets.top, isCompactLandscape, isLandscape]
+    [insets.left, insets.right, insets.top, isLandscape]
   );
 
-  const nativeMapPadding = useMemo(
-    () => ({
-      top: insets.top + (isHeaderExpanded ? (isCompactLandscape ? 92 : 118) : 64),
+  const nativeMapPadding = useMemo(() => {
+    const portraitBottomPad =
+      sheetState === 'collapsed'
+        ? collapsedHeight + 56
+        : sheetState === 'expanded'
+          ? 24
+          : halfHeight + 52;
+    return {
+      top: insets.top + (showCategories ? 104 : 60),
       right: isLandscape ? 32 : 14,
-      bottom: isLandscape ? Math.max(insets.bottom + 54, 58) : 64,
+      bottom: isLandscape ? Math.max(insets.bottom + 54, 58) : portraitBottomPad,
       left: Math.max(insets.left + 12, 14),
+    };
+  }, [
+    collapsedHeight,
+    halfHeight,
+    insets.bottom,
+    insets.left,
+    insets.top,
+    isLandscape,
+    sheetState,
+    showCategories,
+  ]);
+
+  const portraitControlsPositionStyle = useMemo<ViewStyle>(
+    () => ({
+      bottom: expandedHeight + 12,
+      left: Math.max(insets.left + 14, 16),
+      right: Math.max(insets.right + 14, 16),
     }),
-    [
-      insets.bottom,
-      insets.left,
-      insets.top,
-      isCompactLandscape,
-      isHeaderExpanded,
-      isLandscape,
-    ]
+    [expandedHeight, insets.left, insets.right]
   );
 
-  const mapControlsRowStyle = useMemo<ViewStyle>(
+  const landscapeControlsPositionStyle = useMemo<ViewStyle>(
     () => ({
-      bottom: isLandscape ? Math.max(insets.bottom + 14, 16) : 38,
+      bottom: Math.max(insets.bottom + 14, 16),
       left: Math.max(insets.left + 14, 16),
-      right: isLandscape ? 32 : Math.max(insets.right + 14, 16),
+      right: 32,
     }),
-    [insets.bottom, insets.left, insets.right, isLandscape]
+    [insets.bottom, insets.left]
+  );
+
+  const portraitSheetSizeStyle = useMemo<ViewStyle>(
+    () => ({
+      height: expandedHeight,
+    }),
+    [expandedHeight]
   );
 
   const sheetHeaderPaddingStyle = useMemo<ViewStyle>(
@@ -647,29 +828,52 @@ export default function HomeScreen() {
     [insets.left, insets.right, insets.top, isLandscape]
   );
 
-  const listContentContainerStyle = useMemo<ViewStyle>(
+  const portraitHeaderRowStyle = useMemo<ViewStyle>(
     () => ({
+      paddingRight: !isLandscape && sheetState === 'collapsed' ? 156 : 0,
+    }),
+    [isLandscape, sheetState]
+  );
+
+  const listContentContainerStyle = useMemo<ViewStyle>(() => {
+    const portraitExtraPadding =
+      !isLandscape && sheetState === 'half'
+        ? Math.max(expandedHeight - halfHeight + insets.bottom + 96, 120)
+        : Math.max(insets.bottom + 92, 100);
+    return {
       paddingLeft: isLandscape ? 16 : Math.max(insets.left + 16, 16),
       paddingRight: Math.max(insets.right + 16, 16),
       paddingTop: 4,
-      paddingBottom: Math.max(insets.bottom + 92, 100),
+      paddingBottom: portraitExtraPadding,
       gap: 10,
-    }),
-    [insets.bottom, insets.left, insets.right, isLandscape]
-  );
+    };
+  }, [
+    expandedHeight,
+    halfHeight,
+    insets.bottom,
+    insets.left,
+    insets.right,
+    isLandscape,
+    sheetState,
+  ]);
 
   const fabPositionStyle = useMemo<ViewStyle>(
     () => ({
-      bottom: Math.max(insets.bottom + 18, 22),
-      right: Math.max(insets.right + 18, 20),
+      bottom: Math.max(insets.bottom + 16, 20),
+      right: Math.max(insets.right + 16, 18),
     }),
     [insets.bottom, insets.right]
   );
 
-  const headerExpandedA11yState = useMemo(
-    () => ({ expanded: isHeaderExpanded }),
-    [isHeaderExpanded]
-  );
+  const sheetHeaderA11yLabel = useMemo(() => {
+    if (sheetState === 'collapsed') {
+      return 'Panel Laporan Warga terlipat, seret atau ketuk untuk membuka separuh layar';
+    }
+    if (sheetState === 'half') {
+      return 'Panel Laporan Warga separuh layar, seret atau ketuk untuk memperluas';
+    }
+    return 'Panel Laporan Warga penuh, seret atau ketuk untuk melipat ke peta penuh';
+  }, [sheetState]);
 
   const keyExtractor = useCallback((item: ReportItem) => item.id, []);
 
@@ -745,6 +949,102 @@ export default function HomeScreen() {
     );
   }, [handleResetFilters, hasActiveFilter, isSearching]);
 
+  const renderMapControlsButtons = () => (
+    <>
+      <TouchableOpacity
+        style={styles.mapControlPill}
+        onPress={handleToggleMapType}
+        activeOpacity={0.85}
+        hitSlop={DEFAULT_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={
+          mapType === 'hybrid'
+            ? 'Mode peta Satelit aktif, ketuk untuk beralih ke Peta standar'
+            : 'Mode peta standar aktif, ketuk untuk beralih ke Satelit'
+        }
+        accessibilityState={mapLayerA11yState}
+      >
+        <View
+          style={[
+            styles.mapLayerIndicator,
+            mapType === 'hybrid'
+              ? styles.mapLayerIndicatorSatellite
+              : styles.mapLayerIndicatorStandard,
+          ]}
+        />
+        <Text style={styles.mapControlText}>
+          {mapType === 'hybrid' ? 'Satelit' : 'Peta'}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.mapControlPill}
+        onPress={handleRecenterNativeMap}
+        activeOpacity={0.85}
+        hitSlop={DEFAULT_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel="Pusatkan peta ke lokasi saya saat ini"
+      >
+        <Text style={styles.mapControlText}>Lokasi</Text>
+      </TouchableOpacity>
+    </>
+  );
+
+  const renderMapSurface = () => {
+    const NativeMapView = nativeMapsModule?.default;
+
+    if (isWeb) {
+      return (
+        <WebMapView
+          reports={filteredReports}
+          selectedReport={selectedReport}
+          userLocation={userCoordinate}
+          onSelectReport={handleSelectReport}
+          onClearSelection={handleCloseDetail}
+          showOverlayPanel={false}
+        />
+      );
+    }
+
+    if (NativeMapView) {
+      return (
+        <NativeMapView
+          ref={nativeMapRef}
+          provider={nativeMapsModule?.PROVIDER_DEFAULT}
+          style={styles.nativeMapFill}
+          mapType={resolvedNativeMapType}
+          mapPadding={nativeMapPadding}
+          initialRegion={nativeInitialRegionRef.current}
+          showsBuildings={true}
+          showsPointsOfInterests={true}
+          showsUserLocation={true}
+          showsMyLocationButton={false}
+          showsCompass={true}
+          showsScale={true}
+          onMapReady={handleNativeMapReady}
+          onPress={handleCloseDetail}
+        >
+          {filteredReports.map((report) => (
+            <CustomMarker
+              key={report.id}
+              report={report}
+              onSelect={handleSelectReport}
+            />
+          ))}
+        </NativeMapView>
+      );
+    }
+
+    return (
+      <View style={styles.mapFallbackContainer}>
+        <Text style={styles.emptySearchTitle}>Peta tidak tersedia</Text>
+        <Text style={styles.emptySearchSub}>
+          Modul peta perangkat tidak dapat dimuat saat ini.
+        </Text>
+      </View>
+    );
+  };
+
   const renderAnimatedFab = () => {
     if (selectedReport || isModalVisible) {
       return null;
@@ -792,202 +1092,194 @@ export default function HomeScreen() {
     );
   }
 
-  const NativeMapView = nativeMapsModule?.default;
   const statusBarStyle = isWeb ? 'dark' : mapType === 'hybrid' ? 'light' : 'dark';
 
-  return (
-    <SafeAreaView
-      style={[
-        styles.container,
-        isLandscape && styles.splitLandscapeRoot,
-      ]}
-      edges={isWeb ? ['top', 'left', 'right'] : []}
-    >
-      <StatusBar style={statusBarStyle} animated />
+  if (isLandscape) {
+    return (
+      <SafeAreaView
+        style={[styles.container, styles.splitLandscapeRoot]}
+        edges={isWeb ? ['top', 'left', 'right'] : []}
+      >
+        <StatusBar style={statusBarStyle} animated />
 
-      <View style={[styles.mapPane, mapPaneStyle]}>
-        {!isWeb && insets.top > 0 && (
-          <View
-            pointerEvents="none"
-            style={[
-              styles.statusBarScrim,
-              mapType === 'hybrid'
-                ? styles.statusBarScrimDark
-                : styles.statusBarScrimLight,
-              { height: insets.top },
-            ]}
-          />
-        )}
+        <View style={[styles.mapPane, landscapeMapPaneStyle]}>
+          {!isWeb && insets.top > 0 && (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.statusBarScrim,
+                mapType === 'hybrid'
+                  ? styles.statusBarScrimDark
+                  : styles.statusBarScrimLight,
+                { height: insets.top },
+              ]}
+            />
+          )}
 
-        {isWeb ? (
-          <WebMapView
-            reports={filteredReports}
-            selectedReport={selectedReport}
-            userLocation={userCoordinate}
-            onSelectReport={handleSelectReport}
-            onClearSelection={handleCloseDetail}
-            showOverlayPanel={false}
-          />
-        ) : NativeMapView ? (
-          <NativeMapView
-            ref={nativeMapRef}
-            provider={nativeMapsModule?.PROVIDER_DEFAULT}
-            style={styles.nativeMapFill}
-            mapType={resolvedNativeMapType}
-            mapPadding={nativeMapPadding}
-            initialRegion={nativeInitialRegionRef.current}
-            showsBuildings={true}
-            showsPointsOfInterests={true}
-            showsUserLocation={true}
-            showsMyLocationButton={false}
-            showsCompass={true}
-            showsScale={true}
-            onMapReady={handleNativeMapReady}
-            onPress={handleCloseDetail}
-          >
-            {filteredReports.map((report) => (
-              <CustomMarker
-                key={report.id}
-                report={report}
-                onSelect={handleSelectReport}
-              />
-            ))}
-          </NativeMapView>
-        ) : (
-          <View style={styles.mapFallbackContainer}>
-            <Text style={styles.emptySearchTitle}>Peta tidak tersedia</Text>
-            <Text style={styles.emptySearchSub}>
-              Modul peta perangkat tidak dapat dimuat saat ini.
-            </Text>
-          </View>
-        )}
+          {renderMapSurface()}
 
-        <View style={[styles.floatingHeaderCard, floatingHeaderStyle]}>
-          <View style={styles.headerTopRow}>
-            <View style={styles.headerTitleGroup}>
-              <Text style={styles.headerTitle}>Civic Pulse</Text>
-              {!isCompactLandscape && isHeaderExpanded && (
-                <Text style={styles.headerSubtitle} numberOfLines={1}>
-                  Pantau & Laporkan Infrastruktur Kota
-                </Text>
-              )}
-            </View>
-
-            <TouchableOpacity
-              onPress={toggleHeader}
-              style={styles.toggleBtn}
-              activeOpacity={0.78}
-              hitSlop={DEFAULT_HIT_SLOP}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isHeaderExpanded ? 'Tutup pencarian dan filter' : 'Buka pencarian dan filter'
-              }
-              accessibilityState={headerExpandedA11yState}
-            >
-              <Text style={styles.toggleBtnText}>
-                {isHeaderExpanded ? 'Tutup' : 'Cari'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {isHeaderExpanded && (
+          <View style={[styles.floatingSearchCard, floatingSearchStyle]}>
             <SearchFilterBar
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
-              horizontal={isHorizontalFilterBar}
+              showCategories={showCategories}
+              onToggleCategories={handleToggleCategories}
             />
+          </View>
+
+          {!isWeb && !isModalVisible && (
+            <View style={[styles.mapControlsBar, landscapeControlsPositionStyle]}>
+              {renderMapControlsButtons()}
+            </View>
           )}
         </View>
 
-        <LinearGradient
-          pointerEvents="none"
-          colors={MAP_FADE_COLORS}
-          start={isLandscape ? { x: 0, y: 0.5 } : { x: 0.5, y: 0 }}
-          end={isLandscape ? { x: 1, y: 0.5 } : { x: 0.5, y: 1 }}
-          style={isLandscape ? styles.mapRightFade : styles.mapBottomFade}
-        />
+        <View style={styles.sheetOuterLandscape}>
+          <View style={styles.sheetInnerLandscape}>
+            <View style={[styles.sheetHeaderArea, sheetHeaderPaddingStyle]}>
+              <View style={styles.sheetHeaderRow}>
+                <View style={styles.sheetTitleGroup}>
+                  <Text style={styles.sheetTitle}>Laporan Warga</Text>
+                  {isDataBusy && !isSearching && (
+                    <Text style={styles.sheetSyncSubtitle}>Memperbarui data...</Text>
+                  )}
+                </View>
 
-        {!isWeb && !isModalVisible && (
-          <View style={[styles.mapControlsBar, mapControlsRowStyle]}>
-            <TouchableOpacity
-              style={styles.mapControlPill}
-              onPress={handleToggleMapType}
-              activeOpacity={0.85}
-              hitSlop={DEFAULT_HIT_SLOP}
-              accessibilityRole="button"
-              accessibilityLabel={
-                mapType === 'hybrid'
-                  ? 'Mode peta Satelit aktif, ketuk untuk beralih ke Peta standar'
-                  : 'Mode peta standar aktif, ketuk untuk beralih ke Satelit'
-              }
-              accessibilityState={mapLayerA11yState}
-            >
-              <View
-                style={[
-                  styles.mapLayerIndicator,
-                  mapType === 'hybrid'
-                    ? styles.mapLayerIndicatorSatellite
-                    : styles.mapLayerIndicatorStandard,
-                ]}
-              />
-              <Text style={styles.mapControlText}>
-                {mapType === 'hybrid' ? 'Satelit' : 'Peta'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.mapControlPill}
-              onPress={handleRecenterNativeMap}
-              activeOpacity={0.85}
-              hitSlop={DEFAULT_HIT_SLOP}
-              accessibilityRole="button"
-              accessibilityLabel="Pusatkan peta ke lokasi saya saat ini"
-            >
-              <Text style={styles.mapControlText}>Lokasi</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-
-      <View
-        style={[
-          styles.sheetShadowContainer,
-          isLandscape ? styles.sheetOuterLandscape : styles.sheetOuterPortrait,
-        ]}
-      >
-        <View
-          style={[
-            styles.sheetInnerContainer,
-            isLandscape ? styles.sheetInnerLandscape : styles.sheetInnerPortrait,
-          ]}
-        >
-          <LinearGradient
-            colors={SHEET_TOP_HIGHLIGHT_COLORS}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={[styles.sheetTopGradient, sheetHeaderPaddingStyle]}
-          >
-            {!isLandscape && <View style={styles.sheetHandlePill} />}
-
-            <View style={styles.sheetHeaderRow}>
-              <View style={styles.sheetTitleGroup}>
-                <Text style={styles.sheetTitle}>Laporan Warga</Text>
-                {isDataBusy && !isSearching && (
-                  <Text style={styles.sheetSyncSubtitle}>Memperbarui data...</Text>
-                )}
+                <View style={styles.reportCountPill}>
+                  <Text style={styles.reportCountText}>
+                    {filteredReports.length} Laporan
+                  </Text>
+                </View>
               </View>
 
-              <View style={styles.reportCountPill}>
-                <Text style={styles.reportCountText}>
-                  {filteredReports.length} Laporan
-                </Text>
-              </View>
+              <StatusBanner permissionError={errorMsg} dataError={searchError} />
             </View>
 
-            <StatusBanner permissionError={errorMsg} dataError={searchError} />
-          </LinearGradient>
+            <FlatList
+              data={isSearching ? [] : filteredReports}
+              keyExtractor={keyExtractor}
+              renderItem={renderReportCard}
+              ListHeaderComponent={renderListHeader}
+              ListEmptyComponent={renderListEmpty}
+              contentContainerStyle={listContentContainerStyle}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              removeClippedSubviews={Platform.OS === 'android'}
+              initialNumToRender={8}
+              maxToRenderPerBatch={8}
+              windowSize={7}
+            />
+          </View>
+        </View>
+
+        {renderAnimatedFab()}
+
+        <ReportDetailCard
+          report={selectedReport}
+          userLocation={userCoordinate}
+          onClose={handleCloseDetail}
+        />
+
+        <AddReportModal
+          visible={isModalVisible}
+          onClose={handleCloseModal}
+          onSubmit={handleAddReport}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView
+      style={styles.container}
+      edges={isWeb ? ['top', 'left', 'right'] : []}
+    >
+      <StatusBar style={statusBarStyle} animated />
+
+      <View style={[StyleSheet.absoluteFill, styles.portraitFullMapLayer]}>
+        {renderMapSurface()}
+      </View>
+
+      {!isWeb && insets.top > 0 && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.statusBarScrim,
+            mapType === 'hybrid'
+              ? styles.statusBarScrimDark
+              : styles.statusBarScrimLight,
+            { height: insets.top },
+          ]}
+        />
+      )}
+
+      <View style={[styles.floatingSearchCard, floatingSearchStyle]}>
+        <SearchFilterBar
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          selectedCategory={selectedCategory}
+          onSelectCategory={setSelectedCategory}
+          horizontal={isHorizontalFilterBar}
+          showCategories={showCategories}
+          onToggleCategories={handleToggleCategories}
+        />
+      </View>
+
+      {!isWeb && !isModalVisible && (
+        <Animated.View
+          pointerEvents={sheetState === 'expanded' ? 'none' : 'box-none'}
+          style={[
+            styles.mapControlsBar,
+            portraitControlsPositionStyle,
+            portraitControlsAnimatedStyle,
+          ]}
+        >
+          {renderMapControlsButtons()}
+        </Animated.View>
+      )}
+
+      <Animated.View
+        style={[
+          styles.portraitSheetOuter,
+          portraitSheetSizeStyle,
+          sheetAnimatedStyle,
+        ]}
+      >
+        <View style={styles.portraitSheetInner}>
+          <View
+            {...sheetPanResponder.panHandlers}
+            style={[styles.sheetHeaderArea, sheetHeaderPaddingStyle]}
+          >
+            <Pressable
+              onPress={handleCycleSheetState}
+              hitSlop={DEFAULT_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={sheetHeaderA11yLabel}
+            >
+              <View style={styles.sheetHandlePill} />
+
+              <View style={[styles.sheetHeaderRow, portraitHeaderRowStyle]}>
+                <View style={styles.sheetTitleInlineGroup}>
+                  <Text style={styles.sheetTitle}>Laporan Warga</Text>
+                  <View style={styles.reportCountPill}>
+                    <Text style={styles.reportCountText}>
+                      {filteredReports.length} Laporan
+                    </Text>
+                  </View>
+                </View>
+
+                {isDataBusy && !isSearching && sheetState !== 'collapsed' && (
+                  <Text style={styles.sheetSyncSubtitle}>Memperbarui...</Text>
+                )}
+              </View>
+            </Pressable>
+
+            {sheetState !== 'collapsed' && (
+              <StatusBanner permissionError={errorMsg} dataError={searchError} />
+            )}
+          </View>
 
           <FlatList
             data={isSearching ? [] : filteredReports}
@@ -998,13 +1290,14 @@ export default function HomeScreen() {
             contentContainerStyle={listContentContainerStyle}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            scrollEnabled={sheetState !== 'collapsed'}
             removeClippedSubviews={Platform.OS === 'android'}
             initialNumToRender={8}
             maxToRenderPerBatch={8}
             windowSize={7}
           />
         </View>
-      </View>
+      </Animated.View>
 
       {renderAnimatedFab()}
 
@@ -1031,6 +1324,9 @@ const styles = StyleSheet.create({
   splitLandscapeRoot: {
     flexDirection: 'row',
   },
+  portraitFullMapLayer: {
+    backgroundColor: '#E8EEEB',
+  },
   mapPane: {
     position: 'relative',
     overflow: 'hidden',
@@ -1049,76 +1345,27 @@ const styles = StyleSheet.create({
     zIndex: 9,
   },
   statusBarScrimDark: {
-    backgroundColor: 'rgba(30, 41, 37, 0.36)',
+    backgroundColor: 'rgba(30, 41, 37, 0.34)',
   },
   statusBarScrimLight: {
     backgroundColor: 'rgba(246, 248, 247, 0.72)',
   },
-  floatingHeaderCard: {
+  floatingSearchCard: {
     position: 'absolute',
     zIndex: 12,
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: '#DCE5E1',
     elevation: 6,
-    shadowColor: '#1E2925',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-  },
-  headerTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  headerTitleGroup: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#235347',
-    letterSpacing: -0.2,
-  },
-  headerSubtitle: {
-    fontSize: 11,
-    color: '#64746F',
-    marginTop: 1,
-  },
-  toggleBtn: {
-    backgroundColor: '#EFF4F2',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#DCE5E1',
-  },
-  toggleBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#2F6F5E',
-  },
-  mapBottomFade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 68,
-    zIndex: 8,
-  },
-  mapRightFade: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 0,
-    width: 52,
-    zIndex: 8,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
   },
   mapControlsBar: {
     position: 'absolute',
-    zIndex: 11,
+    zIndex: 13,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1136,9 +1383,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DCE5E1',
     elevation: 4,
-    shadowColor: '#1E2925',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.12,
     shadowRadius: 6,
   },
   mapLayerIndicator: {
@@ -1157,41 +1404,50 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#235347',
   },
-  sheetShadowContainer: {
-    flex: 1,
+  portraitSheetOuter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 15,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
     backgroundColor: '#F6F8F7',
-    zIndex: 14,
-    shadowColor: '#1E2925',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 10,
+    shadowRadius: 12,
+    elevation: 8,
   },
-  sheetOuterPortrait: {
-    marginTop: -28,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    shadowOffset: { width: 0, height: -6 },
-  },
-  sheetOuterLandscape: {
-    marginLeft: -24,
-    borderTopLeftRadius: 28,
-    borderBottomLeftRadius: 28,
-    shadowOffset: { width: -6, height: 0 },
-  },
-  sheetInnerContainer: {
+  portraitSheetInner: {
     flex: 1,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
     overflow: 'hidden',
     backgroundColor: '#F6F8F7',
   },
-  sheetInnerPortrait: {
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-  },
-  sheetInnerLandscape: {
+  sheetOuterLandscape: {
+    flex: 1,
+    marginLeft: -24,
+    zIndex: 15,
     borderTopLeftRadius: 28,
     borderBottomLeftRadius: 28,
+    backgroundColor: '#F6F8F7',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: -4, height: 0 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 8,
   },
-  sheetTopGradient: {
+  sheetInnerLandscape: {
+    flex: 1,
+    borderTopLeftRadius: 28,
+    borderBottomLeftRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: '#F6F8F7',
+  },
+  sheetHeaderArea: {
+    backgroundColor: '#F6F8F7',
     paddingBottom: 12,
   },
   sheetHandlePill: {
@@ -1211,6 +1467,13 @@ const styles = StyleSheet.create({
   sheetTitleGroup: {
     flex: 1,
   },
+  sheetTitleInlineGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    flexShrink: 1,
+  },
   sheetTitle: {
     fontSize: 17,
     fontWeight: '700',
@@ -1226,8 +1489,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFF4F2',
     borderWidth: 1,
     borderColor: '#DCE5E1',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
     borderRadius: 999,
   },
   reportCountText: {
@@ -1242,7 +1505,7 @@ const styles = StyleSheet.create({
     gap: 10,
     borderWidth: 1,
     borderColor: '#E6ECE9',
-    shadowColor: '#1E2925',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 8,
@@ -1419,9 +1682,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 999,
     elevation: 6,
-    shadowColor: '#235347',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.16,
     shadowRadius: 10,
   },
   fabButtonCompact: {
