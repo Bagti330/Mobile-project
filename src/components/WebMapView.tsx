@@ -12,6 +12,7 @@ import {
   buildEsriSatelliteLeafletHtml,
   type EsriLeafletMarkerItem,
   type EsriLeafletSyncPayload,
+  type WebMapLayerType,
 } from '../utils/esriLeafletHtml';
 
 const DEFAULT_COORDINATE: Coordinate = {
@@ -31,6 +32,8 @@ export interface WebMapViewProps {
   onSelectReport: (report: ReportItem) => void;
   onClearSelection?: () => void;
   showOverlayPanel?: boolean;
+  mapType?: WebMapLayerType;
+  recenterNonce?: number;
 }
 
 const extractWebMapErrorMessage = (error: unknown, fallback: string): string => {
@@ -92,11 +95,11 @@ const parseIncomingMapMessage = (rawData: unknown): IncomingMapMessage | null =>
 const getSeverityColor = (severity: SeverityLevel): string => {
   switch (severity) {
     case 'Tinggi':
-      return '#ef4444';
+      return '#C94A4A';
     case 'Sedang':
-      return '#f59e0b';
+      return '#C9822B';
     default:
-      return '#10b981';
+      return '#3B7A66';
   }
 };
 
@@ -118,10 +121,13 @@ export const WebMapView = ({
   onSelectReport,
   onClearSelection,
   showOverlayPanel = true,
+  mapType = 'hybrid',
+  recenterNonce = 0,
 }: WebMapViewProps) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const mapReadyRef = useRef<boolean>(false);
   const previousUserCoordRef = useRef<string>('');
+  const lastRecenterNonceRef = useRef<number>(recenterNonce);
 
   const originCoordinate = useMemo<Coordinate>(
     () => userLocation ?? DEFAULT_COORDINATE,
@@ -133,7 +139,8 @@ export const WebMapView = ({
       buildEsriSatelliteLeafletHtml(
         DEFAULT_COORDINATE.latitude,
         DEFAULT_COORDINATE.longitude,
-        14
+        15,
+        'hybrid'
       ),
     []
   );
@@ -151,6 +158,21 @@ export const WebMapView = ({
       })),
     [reports]
   );
+
+  const postMapTypeToIframe = useCallback((nextType: WebMapLayerType) => {
+    const targetWindow = iframeRef.current?.contentWindow;
+    if (!targetWindow || !mapReadyRef.current) {
+      return;
+    }
+    try {
+      targetWindow.postMessage({ type: 'SET_MAP_TYPE', mapType: nextType }, '*');
+    } catch (error: unknown) {
+      console.error(
+        'Gagal mengganti mode layer peta web:',
+        extractWebMapErrorMessage(error, 'Penggantian layer peta gagal.')
+      );
+    }
+  }, []);
 
   const syncMapToIframe = useCallback(
     (forceFly = false) => {
@@ -180,7 +202,7 @@ export const WebMapView = ({
         targetWindow.postMessage({ type: 'SYNC_MAP', payload }, '*');
       } catch (error: unknown) {
         console.error(
-          'Gagal mengirim pembaruan ke iframe peta satelit:',
+          'Gagal mengirim pembaruan ke iframe peta web:',
           extractWebMapErrorMessage(error, 'Sinkronisasi iframe peta gagal.')
         );
       }
@@ -191,6 +213,52 @@ export const WebMapView = ({
   useEffect(() => {
     syncMapToIframe(false);
   }, [syncMapToIframe]);
+
+  useEffect(() => {
+    postMapTypeToIframe(mapType);
+  }, [mapType, postMapTypeToIframe]);
+
+  useEffect(() => {
+    if (recenterNonce === lastRecenterNonceRef.current) {
+      return;
+    }
+    lastRecenterNonceRef.current = recenterNonce;
+
+    const targetWindow = iframeRef.current?.contentWindow;
+    if (!targetWindow || !mapReadyRef.current) {
+      return;
+    }
+
+    try {
+      targetWindow.postMessage(
+        {
+          type: 'RECENTER_MAP',
+          latitude: originCoordinate.latitude,
+          longitude: originCoordinate.longitude,
+        },
+        '*'
+      );
+    } catch (error: unknown) {
+      console.error(
+        'Gagal memusatkan kamera peta web ke lokasi pengguna:',
+        extractWebMapErrorMessage(error, 'Pemusatan peta web gagal.')
+      );
+    }
+  }, [originCoordinate.latitude, originCoordinate.longitude, recenterNonce]);
+
+  const reportsRef = useRef<ReportItem[]>(reports);
+  const onSelectReportRef = useRef(onSelectReport);
+  const onClearSelectionRef = useRef(onClearSelection);
+  const mapTypeRef = useRef<WebMapLayerType>(mapType);
+  const syncMapToIframeRef = useRef(syncMapToIframe);
+  const postMapTypeToIframeRef = useRef(postMapTypeToIframe);
+
+  reportsRef.current = reports;
+  onSelectReportRef.current = onSelectReport;
+  onClearSelectionRef.current = onClearSelection;
+  mapTypeRef.current = mapType;
+  syncMapToIframeRef.current = syncMapToIframe;
+  postMapTypeToIframeRef.current = postMapTypeToIframe;
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -211,20 +279,21 @@ export const WebMapView = ({
 
       if (data.type === 'MAP_READY') {
         mapReadyRef.current = true;
-        syncMapToIframe(true);
+        postMapTypeToIframeRef.current(mapTypeRef.current);
+        syncMapToIframeRef.current(true);
         return;
       }
 
       if (data.type === 'SELECT_MARKER') {
-        const matched = reports.find((item) => item.id === data.id);
+        const matched = reportsRef.current.find((item) => item.id === data.id);
         if (matched) {
-          onSelectReport(matched);
+          onSelectReportRef.current(matched);
         }
         return;
       }
 
       if (data.type === 'MAP_CLICK') {
-        onClearSelection?.();
+        onClearSelectionRef.current?.();
       }
     };
 
@@ -234,17 +303,18 @@ export const WebMapView = ({
       mapReadyRef.current = false;
       window.removeEventListener('message', handleMessage);
     };
-  }, [onClearSelection, onSelectReport, reports, syncMapToIframe]);
+  }, []);
 
   return (
     <View style={styles.container}>
       <View style={styles.mapFrameWrapper}>
         <iframe
           ref={iframeRef}
-          title="Civic Pulse Esri Satellite Hybrid Map"
+          title="Civic Pulse Hybrid Satellite Map"
           srcDoc={initialHtml}
           onLoad={() => {
             mapReadyRef.current = true;
+            postMapTypeToIframe(mapType);
             syncMapToIframe(true);
           }}
           style={{
@@ -311,7 +381,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     position: 'relative',
-    backgroundColor: '#0f172a',
+    backgroundColor: '#0F172A',
   },
   mapFrameWrapper: {
     flex: 1,
@@ -328,11 +398,13 @@ const styles = StyleSheet.create({
     maxWidth: '90%',
     maxHeight: '46%',
     backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
-    shadowColor: '#000',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.16,
     shadowRadius: 8,
     elevation: 6,
   },
@@ -343,17 +415,17 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: '#DCE5E1',
   },
   panelTitle: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#0f172a',
+    color: '#1E2925',
   },
   panelCount: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0284c7',
+    color: '#2F6F5E',
   },
   reportList: {
     flexGrow: 0,
@@ -363,14 +435,14 @@ const styles = StyleSheet.create({
   },
   reportItem: {
     padding: 10,
-    borderRadius: 10,
-    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    backgroundColor: '#F6F8F7',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#DCE5E1',
   },
   reportItemSelected: {
-    backgroundColor: '#e0f2fe',
-    borderColor: '#0284c7',
+    backgroundColor: '#EFF4F2',
+    borderColor: '#2F6F5E',
   },
   reportItemTop: {
     flexDirection: 'row',
@@ -395,16 +467,16 @@ const styles = StyleSheet.create({
   distanceText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#475569',
+    color: '#64746F',
   },
   reportTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#1E2925',
   },
   reportMeta: {
     fontSize: 11,
-    color: '#64748b',
+    color: '#64746F',
     marginTop: 2,
   },
 });

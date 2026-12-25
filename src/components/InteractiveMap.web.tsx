@@ -6,11 +6,14 @@ import {
   buildEsriSatelliteLeafletHtml,
   type EsriLeafletMarkerItem,
   type EsriLeafletSyncPayload,
+  type WebMapLayerType,
 } from '@/utils/esriLeafletHtml';
 
 export interface InteractiveMapProps {
   onMarkerPress?: (marker: MarkerData) => void;
   enableAddMarkerOnPress?: boolean;
+  mapType?: WebMapLayerType;
+  onMapTypeChange?: (nextType: WebMapLayerType) => void;
 }
 
 type IncomingInteractiveMessage =
@@ -82,10 +85,15 @@ const parseIncomingInteractiveMessage = (
 export function InteractiveMap({
   onMarkerPress,
   enableAddMarkerOnPress = true,
+  mapType,
+  onMapTypeChange,
 }: InteractiveMapProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const mapReadyRef = useRef<boolean>(false);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [internalMapType, setInternalMapType] = useState<WebMapLayerType>('hybrid');
+
+  const activeMapType = mapType ?? internalMapType;
 
   const currentLocation = useMapStore((state) => state.currentLocation);
   const markers = useMapStore((state) => state.markers);
@@ -95,7 +103,7 @@ export function InteractiveMap({
   const centerLon = currentLocation?.longitude ?? 112.6326;
 
   const initialHtml = useMemo(
-    () => buildEsriSatelliteLeafletHtml(-7.9666, 112.6326, 14),
+    () => buildEsriSatelliteLeafletHtml(-7.9666, 112.6326, 15, 'hybrid'),
     []
   );
 
@@ -105,13 +113,38 @@ export function InteractiveMap({
         id: marker.id,
         title: `Laporan #${index + 1}`,
         subtitle: `${marker.coordinate.latitude.toFixed(4)}, ${marker.coordinate.longitude.toFixed(4)}`,
-        color: '#ef4444',
+        color: '#C94A4A',
         symbol: String(index + 1),
         latitude: marker.coordinate.latitude,
         longitude: marker.coordinate.longitude,
       })),
     [markers]
   );
+
+  const postMapTypeToIframe = useCallback((nextType: WebMapLayerType) => {
+    const targetWindow = iframeRef.current?.contentWindow;
+    if (!targetWindow || !mapReadyRef.current) {
+      return;
+    }
+
+    try {
+      targetWindow.postMessage({ type: 'SET_MAP_TYPE', mapType: nextType }, '*');
+    } catch (error: unknown) {
+      console.error(
+        'Gagal mengganti mode layer InteractiveMap web:',
+        extractInteractiveMapErrorMessage(error, 'Penggantian layer peta gagal.')
+      );
+    }
+  }, []);
+
+  const handleToggleMapType = useCallback(() => {
+    const nextType: WebMapLayerType =
+      activeMapType === 'hybrid' ? 'standard' : 'hybrid';
+    if (mapType === undefined) {
+      setInternalMapType(nextType);
+    }
+    onMapTypeChange?.(nextType);
+  }, [activeMapType, mapType, onMapTypeChange]);
 
   const syncMapToIframe = useCallback(
     (forceFly = false) => {
@@ -150,6 +183,26 @@ export function InteractiveMap({
   }, [syncMapToIframe]);
 
   useEffect(() => {
+    postMapTypeToIframe(activeMapType);
+  }, [activeMapType, postMapTypeToIframe]);
+
+  const activeMapTypeRef = useRef<WebMapLayerType>(activeMapType);
+  const addMarkerRef = useRef(addMarker);
+  const enableAddMarkerOnPressRef = useRef(enableAddMarkerOnPress);
+  const markersRef = useRef<MarkerData[]>(markers);
+  const onMarkerPressRef = useRef(onMarkerPress);
+  const postMapTypeToIframeRef = useRef(postMapTypeToIframe);
+  const syncMapToIframeRef = useRef(syncMapToIframe);
+
+  activeMapTypeRef.current = activeMapType;
+  addMarkerRef.current = addMarker;
+  enableAddMarkerOnPressRef.current = enableAddMarkerOnPress;
+  markersRef.current = markers;
+  onMarkerPressRef.current = onMarkerPress;
+  postMapTypeToIframeRef.current = postMapTypeToIframe;
+  syncMapToIframeRef.current = syncMapToIframe;
+
+  useEffect(() => {
     if (typeof window === 'undefined') {
       return;
     }
@@ -168,20 +221,21 @@ export function InteractiveMap({
 
       if (data.type === 'MAP_READY') {
         mapReadyRef.current = true;
-        syncMapToIframe(true);
+        postMapTypeToIframeRef.current(activeMapTypeRef.current);
+        syncMapToIframeRef.current(true);
         return;
       }
 
       if (data.type === 'SELECT_MARKER') {
         setSelectedMarkerId(data.id);
-        const matched = markers.find((item) => item.id === data.id);
+        const matched = markersRef.current.find((item) => item.id === data.id);
         if (matched) {
-          onMarkerPress?.(matched);
+          onMarkerPressRef.current?.(matched);
         }
         return;
       }
 
-      if (data.type === 'MAP_CLICK' && enableAddMarkerOnPress) {
+      if (data.type === 'MAP_CLICK' && enableAddMarkerOnPressRef.current) {
         const newMarker: MarkerData = {
           id: `marker-${Date.now()}`,
           coordinate: {
@@ -190,7 +244,7 @@ export function InteractiveMap({
           },
           timestamp: Date.now(),
         };
-        addMarker(newMarker);
+        addMarkerRef.current(newMarker);
         setSelectedMarkerId(newMarker.id);
       }
     };
@@ -201,7 +255,7 @@ export function InteractiveMap({
       mapReadyRef.current = false;
       window.removeEventListener('message', handleMessage);
     };
-  }, [addMarker, enableAddMarkerOnPress, markers, onMarkerPress, syncMapToIframe]);
+  }, []);
 
   const handleSimulateAddMarker = () => {
     if (!enableAddMarkerOnPress) return;
@@ -232,6 +286,7 @@ export function InteractiveMap({
           srcDoc={initialHtml}
           onLoad={() => {
             mapReadyRef.current = true;
+            postMapTypeToIframe(activeMapType);
             syncMapToIframe(true);
           }}
           style={{
@@ -240,21 +295,37 @@ export function InteractiveMap({
             height: '100%',
             display: 'block',
           }}
-          title="Esri World Imagery Civic Pulse"
+          title="Civic Pulse Hybrid Satellite Map"
         />
       </View>
 
       <View style={styles.overlayPanel}>
         <View style={styles.headerRow}>
           <Text style={styles.panelTitle}>Marker Laporan ({markers.length})</Text>
-          {enableAddMarkerOnPress && (
+          <View style={styles.headerActions}>
             <TouchableOpacity
-              style={styles.addBtn}
-              onPress={handleSimulateAddMarker}
+              style={styles.layerToggleBtn}
+              onPress={handleToggleMapType}
+              accessibilityRole="button"
+              accessibilityLabel={
+                activeMapType === 'hybrid'
+                  ? 'Mode peta Satelit aktif, ketuk untuk beralih ke Peta standar'
+                  : 'Mode peta standar aktif, ketuk untuk beralih ke Satelit'
+              }
             >
-              <Text style={styles.addBtnText}>+ Tambah Titik</Text>
+              <Text style={styles.layerToggleText}>
+                {activeMapType === 'hybrid' ? 'Satelit' : 'Peta'}
+              </Text>
             </TouchableOpacity>
-          )}
+            {enableAddMarkerOnPress && (
+              <TouchableOpacity
+                style={styles.addBtn}
+                onPress={handleSimulateAddMarker}
+              >
+                <Text style={styles.addBtnText}>+ Tambah Titik</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         {markers.length === 0 ? (
@@ -304,7 +375,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     position: 'relative',
-    backgroundColor: '#0f172a',
+    backgroundColor: '#0F172A',
   },
   iframeContainer: {
     flex: 1,
@@ -321,9 +392,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 16,
     padding: 14,
-    shadowColor: '#000',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.16,
     shadowRadius: 10,
     elevation: 5,
   },
@@ -332,17 +405,36 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
+    gap: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   panelTitle: {
     fontWeight: '700',
     fontSize: 14,
-    color: '#111827',
+    color: '#1E2925',
   },
-  addBtn: {
-    backgroundColor: '#0284C7',
+  layerToggleBtn: {
+    backgroundColor: '#EFF4F2',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 999,
+  },
+  layerToggleText: {
+    color: '#235347',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  addBtn: {
+    backgroundColor: '#2F6F5E',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
   addBtnText: {
     color: '#FFFFFF',
@@ -351,7 +443,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#64746F',
     fontStyle: 'italic',
   },
   markerList: {
@@ -359,31 +451,31 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   markerCard: {
-    backgroundColor: '#F3F4F6',
-    borderRadius: 10,
+    backgroundColor: '#F6F8F7',
+    borderRadius: 12,
     padding: 10,
     marginRight: 10,
     minWidth: 120,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#DCE5E1',
   },
   markerCardSelected: {
-    backgroundColor: '#E0F2FE',
-    borderColor: '#0284C7',
+    backgroundColor: '#EFF4F2',
+    borderColor: '#2F6F5E',
   },
   markerCardTitle: {
     fontWeight: '700',
     fontSize: 12,
-    color: '#1F2937',
+    color: '#1E2925',
   },
   markerCardCoord: {
     fontSize: 11,
-    color: '#6B7280',
+    color: '#64746F',
     marginVertical: 2,
   },
   markerCardDistance: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#0284C7',
+    color: '#2F6F5E',
   },
 });

@@ -294,6 +294,7 @@ export default function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | 'Semua'>('Semua');
   const [streamStatus, setStreamStatus] = useState<ReportStreamStatus>('idle');
   const [mapType, setMapType] = useState<NativeMapLayerType>('hybrid');
+  const [webRecenterNonce, setWebRecenterNonce] = useState(0);
   const [sheetState, setSheetState] = useState<BottomSheetState>('half');
 
   const nativeMapRef = useRef<NativeMapHandle | null>(null);
@@ -676,7 +677,11 @@ export default function HomeScreen() {
     );
   }, [animateNativeMapTo, location]);
 
-  const handleRecenterNativeMap = useCallback(() => {
+  const handleRecenterMap = useCallback(() => {
+    if (isWeb) {
+      setWebRecenterNonce((prev) => prev + 1);
+      return;
+    }
     animateNativeMapTo(currentLat, currentLon, 450);
   }, [animateNativeMapTo, currentLat, currentLon]);
 
@@ -1138,7 +1143,7 @@ export default function HomeScreen() {
 
       <TouchableOpacity
         style={styles.mapControlPill}
-        onPress={handleRecenterNativeMap}
+        onPress={handleRecenterMap}
         activeOpacity={0.85}
         hitSlop={DEFAULT_HIT_SLOP}
         accessibilityRole="button"
@@ -1161,6 +1166,8 @@ export default function HomeScreen() {
           onSelectReport={handleSelectReport}
           onClearSelection={handleCloseDetail}
           showOverlayPanel={false}
+          mapType={mapType}
+          recenterNonce={webRecenterNonce}
         />
       );
     }
@@ -1253,7 +1260,7 @@ export default function HomeScreen() {
 
           {renderAccountAvatarButton()}
 
-          {!isWeb && !anyModalVisible && (
+          {!anyModalVisible && (
             <View style={[styles.mapControlsBar, landscapeControlsPositionStyle]}>
               {renderMapControlsButtons()}
             </View>
@@ -1367,7 +1374,7 @@ export default function HomeScreen() {
 
       {renderAccountAvatarButton()}
 
-      {!isWeb && !anyModalVisible && (
+      {!anyModalVisible && (
         <Animated.View
           pointerEvents={sheetState === 'expanded' ? 'none' : 'box-none'}
           style={[
