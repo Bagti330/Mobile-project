@@ -634,7 +634,7 @@ export default function HomeScreen() {
   );
 
   const renderAnimatedFab = () => {
-    if (selectedReport) {
+    if (selectedReport || isModalVisible) {
       return null;
     }
 
@@ -822,6 +822,7 @@ export default function HomeScreen() {
 
         <ReportDetailCard
           report={selectedReport}
+          userLocation={userCoordinate}
           onClose={handleCloseDetail}
         />
 
@@ -934,7 +935,7 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {!selectedReport && (
+      {!selectedReport && !isModalVisible && (
         <View style={[styles.nativeMapControls, nativeControlsPositionStyle]}>
           <TouchableOpacity
             style={[
@@ -981,7 +982,7 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {isDataBusy && !selectedReport && (
+      {isDataBusy && !selectedReport && !isModalVisible && (
         <View
           pointerEvents="none"
           style={[styles.nativeLocationSkeleton, nativeOverlayPositionStyle]}
@@ -990,7 +991,7 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {!isDataBusy && !selectedReport && filteredReports.length === 0 && hasActiveFilter && (
+      {!isDataBusy && !selectedReport && !isModalVisible && filteredReports.length === 0 && hasActiveFilter && (
         <View style={[styles.nativeEmptyOverlay, nativeOverlayPositionStyle]}>
           <Text style={styles.nativeEmptyText}>
             Tidak ada laporan cocok dengan filter aktif.
@@ -1012,6 +1013,7 @@ export default function HomeScreen() {
 
       <ReportDetailCard
         report={selectedReport}
+        userLocation={userCoordinate}
         onClose={handleCloseDetail}
       />
 
@@ -1045,10 +1047,10 @@ const styles = StyleSheet.create({
     zIndex: 9,
   },
   statusBarScrimDark: {
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(6, 78, 59, 0.45)',
   },
   statusBarScrimLight: {
-    backgroundColor: 'rgba(248, 250, 252, 0.72)',
+    backgroundColor: 'rgba(248, 250, 252, 0.78)',
   },
   skeletonScreen: {
     flex: 1,
@@ -1082,54 +1084,54 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#D1FAE5',
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
     elevation: 4,
-    shadowColor: '#0f172a',
+    shadowColor: '#064E3B',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 6,
   },
   nativeEmptyText: {
     flex: 1,
     fontSize: 12,
     fontWeight: '600',
-    color: '#334155',
+    color: '#0F172A',
   },
   mapFallbackContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F1F5F9',
   },
   webTopBarWrapper: {
     width: '100%',
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: '#D1FAE5',
     zIndex: 10,
   },
   webHeaderCard: {
     width: '100%',
     maxWidth: 1280,
     alignSelf: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
+    borderColor: '#D1FAE5',
+    shadowColor: '#064E3B',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
+    shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 3,
   },
@@ -1140,14 +1142,14 @@ const styles = StyleSheet.create({
   headerContainer: {
     position: 'absolute',
     zIndex: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.95)',
+    borderColor: '#D1FAE5',
     elevation: 8,
-    shadowColor: '#000000',
+    shadowColor: '#064E3B',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.2,
     shadowRadius: 10,
   },
   headerTopRow: {
@@ -1162,25 +1164,25 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#0f172a',
+    color: '#065F46',
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: '#475569',
     marginTop: 2,
   },
   toggleBtn: {
-    backgroundColor: '#e0f2fe',
+    backgroundColor: '#ECFDF5',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#bae6fd',
+    borderColor: '#A7F3D0',
   },
   toggleBtnText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#0369a1',
+    fontWeight: '700',
+    color: '#047857',
   },
   webContentWrapper: {
     flex: 1,
@@ -1253,14 +1255,14 @@ const styles = StyleSheet.create({
   },
   listToggleHint: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#0284c7',
+    fontWeight: '700',
+    color: '#047857',
   },
   emptyStateCard: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#F8FAFC',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#D1FAE5',
     padding: 16,
     alignItems: 'center',
     gap: 6,
@@ -1268,23 +1270,23 @@ const styles = StyleSheet.create({
   emptySearchTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1e293b',
+    color: '#0F172A',
     textAlign: 'center',
   },
   emptySearchSub: {
     fontSize: 12,
-    color: '#64748b',
+    color: '#475569',
     textAlign: 'center',
   },
   resetFilterBtn: {
     marginTop: 4,
-    backgroundColor: '#0284c7',
+    backgroundColor: '#047857',
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 8,
   },
   resetFilterText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1293,8 +1295,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    backgroundColor: '#f8fafc',
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
     minHeight: 62,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1302,8 +1304,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   webListItemSelected: {
-    backgroundColor: '#e0f2fe',
-    borderColor: '#0284c7',
+    backgroundColor: '#ECFDF5',
+    borderColor: '#047857',
   },
   webItemTextGroup: {
     flex: 1,
@@ -1312,11 +1314,11 @@ const styles = StyleSheet.create({
   webItemTitle: {
     fontWeight: '600',
     fontSize: 14,
-    color: '#1e293b',
+    color: '#0F172A',
   },
   webItemSub: {
     fontSize: 12,
-    color: '#64748b',
+    color: '#475569',
     marginTop: 2,
   },
   severityBadge: {
@@ -1326,13 +1328,13 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   severityText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: 'bold',
   },
-  bgRed: { backgroundColor: '#ef4444' },
-  bgOrange: { backgroundColor: '#f59e0b' },
-  bgGreen: { backgroundColor: '#10b981' },
+  bgRed: { backgroundColor: '#DC2626' },
+  bgOrange: { backgroundColor: '#D97706' },
+  bgGreen: { backgroundColor: '#059669' },
   nativeMapControls: {
     position: 'absolute',
     zIndex: 20,
@@ -1348,13 +1350,13 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: 14,
     borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
     borderWidth: 1.5,
-    borderColor: 'rgba(203, 213, 225, 0.95)',
+    borderColor: '#047857',
     elevation: 6,
-    shadowColor: '#000000',
+    shadowColor: '#064E3B',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.26,
+    shadowOpacity: 0.24,
     shadowRadius: 6,
   },
   mapLayerIndicator: {
@@ -1363,27 +1365,27 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   mapLayerIndicatorSatellite: {
-    backgroundColor: '#0284c7',
+    backgroundColor: '#10B981',
   },
   mapLayerIndicatorStandard: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#047857',
   },
   mapLayerToggleText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#047857',
   },
   recenterMapButton: {
     height: 44,
     paddingHorizontal: 13,
     borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
     borderWidth: 1.5,
-    borderColor: '#bae6fd',
+    borderColor: '#047857',
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
-    shadowColor: '#000000',
+    shadowColor: '#064E3B',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.24,
     shadowRadius: 6,
@@ -1391,7 +1393,7 @@ const styles = StyleSheet.create({
   recenterMapButtonText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0369a1',
+    color: '#047857',
   },
   mapControlButtonCompact: {
     height: 38,
@@ -1404,15 +1406,17 @@ const styles = StyleSheet.create({
   fabButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0284c7',
+    backgroundColor: '#047857',
+    borderWidth: 1.5,
+    borderColor: '#34D399',
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderRadius: 30,
     elevation: 6,
-    shadowColor: '#0284c7',
+    shadowColor: '#065F46',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.28,
-    shadowRadius: 6,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
   fabButtonCompact: {
     paddingVertical: 10,

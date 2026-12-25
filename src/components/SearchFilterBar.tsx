@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -32,6 +32,7 @@ const CATEGORIES: readonly CategoryOption[] = [
   'Fasilitas Publik',
 ];
 
+const PLACEHOLDER_COLOR = '#64748B';
 const CLEAR_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
 
@@ -79,9 +80,19 @@ export const SearchFilterBar = React.memo(
     onSelectCategory,
     horizontal = false,
   }: SearchFilterBarProps) => {
+    const [isFocused, setIsFocused] = useState(false);
+
     const handleClearSearch = useCallback(() => {
       onSearchChange('');
     }, [onSearchChange]);
+
+    const handleFocus = useCallback(() => {
+      setIsFocused(true);
+    }, []);
+
+    const handleBlur = useCallback(() => {
+      setIsFocused(false);
+    }, []);
 
     const containerStyle = useMemo(
       () => [styles.container, horizontal && styles.containerHorizontal],
@@ -89,8 +100,12 @@ export const SearchFilterBar = React.memo(
     );
 
     const searchBoxStyle = useMemo(
-      () => [styles.searchBox, horizontal && styles.searchBoxHorizontal],
-      [horizontal]
+      () => [
+        styles.searchBox,
+        horizontal && styles.searchBoxHorizontal,
+        isFocused && styles.searchBoxFocused,
+      ],
+      [horizontal, isFocused]
     );
 
     return (
@@ -99,9 +114,11 @@ export const SearchFilterBar = React.memo(
           <TextInput
             style={styles.input}
             placeholder="Cari lokasi atau judul laporan..."
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={PLACEHOLDER_COLOR}
             value={searchQuery}
             onChangeText={onSearchChange}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
             autoCorrect={false}
             accessibilityRole="search"
             accessibilityLabel="Cari lokasi atau judul laporan"
@@ -114,7 +131,7 @@ export const SearchFilterBar = React.memo(
               accessibilityRole="button"
               accessibilityLabel="Hapus kata kunci pencarian"
             >
-              <Text style={styles.clearText}>X</Text>
+              <Text style={styles.clearText}>×</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -154,32 +171,43 @@ const styles = StyleSheet.create({
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
     paddingHorizontal: 12,
-    height: 38,
+    height: 40,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#CBD5E1',
   },
   searchBoxHorizontal: {
     flex: 1,
     minWidth: 220,
     maxWidth: 380,
   },
+  searchBoxFocused: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+  },
   input: {
     flex: 1,
     fontSize: 13,
-    color: '#0f172a',
+    color: '#0F172A',
     paddingVertical: 0,
   },
   clearBtn: {
-    paddingHorizontal: 4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginLeft: 6,
   },
   clearText: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: 'bold',
+    fontSize: 14,
+    lineHeight: 16,
+    color: '#334155',
+    fontWeight: '700',
   },
   filterScrollHorizontal: {
     flexGrow: 0,
@@ -193,22 +221,22 @@ const styles = StyleSheet.create({
   },
   chip: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 18,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: '#A7F3D0',
   },
   chipActive: {
-    backgroundColor: '#0284c7',
-    borderColor: '#0284c7',
+    backgroundColor: '#047857',
+    borderColor: '#047857',
   },
   chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
+    color: '#065F46',
   },
   chipTextActive: {
-    color: '#ffffff',
+    color: '#FFFFFF',
   },
 });

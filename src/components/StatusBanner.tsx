@@ -99,7 +99,7 @@ export const StatusBanner = React.memo(
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
           >
-            <ActivityIndicator size="small" color="#0369a1" style={styles.syncIndicator} />
+            <ActivityIndicator size="small" color="#047857" style={styles.syncIndicator} />
             <Text style={styles.syncText}>
               Menyinkronkan {queueCount > 0 ? `${queueCount} laporan tertunda` : 'data'} ke server...
             </Text>
@@ -169,88 +169,88 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   banner: {
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   offlineBanner: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: '#FFFBEB',
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#D97706',
   },
   syncBanner: {
-    backgroundColor: '#e0f2fe',
+    backgroundColor: '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#38bdf8',
+    borderColor: '#A7F3D0',
     justifyContent: 'flex-start',
   },
   errorBanner: {
-    backgroundColor: '#fff1f2',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#fb7185',
+    borderColor: '#FCA5A5',
   },
   syncIndicator: {
     marginRight: 8,
   },
   permissionBanner: {
-    backgroundColor: '#fee2e2',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#ef4444',
+    borderColor: '#DC2626',
   },
   bannerText: {
     fontSize: 12,
-    color: '#92400e',
+    color: '#92400E',
     fontWeight: '600',
     flex: 1,
   },
   syncText: {
     fontSize: 12,
-    color: '#0369a1',
+    color: '#065F46',
     fontWeight: '600',
     flex: 1,
   },
   permissionText: {
     fontSize: 11,
-    color: '#991b1b',
+    color: '#991B1B',
     fontWeight: '600',
     flex: 1,
   },
   queueBadge: {
-    backgroundColor: '#d97706',
+    backgroundColor: '#D97706',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
     marginLeft: 6,
   },
   queueBadgeText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 10,
     fontWeight: 'bold',
   },
   dismissBtn: {
-    backgroundColor: '#e11d48',
+    backgroundColor: '#DC2626',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
     marginLeft: 8,
   },
   dismissText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: 'bold',
   },
   settingsBtn: {
-    backgroundColor: '#ef4444',
+    backgroundColor: '#DC2626',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
     marginLeft: 8,
   },
   settingsText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: 'bold',
   },

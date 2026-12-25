@@ -12,6 +12,7 @@ import {
   Image,
   Alert,
   useWindowDimensions,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,12 +45,18 @@ interface AddReportModalProps {
   ) => void;
 }
 
-interface OptionChipProps<T extends string> {
-  value: T;
+type FocusedField = 'nik' | 'title' | 'description' | null;
+
+interface CategoryChipProps {
+  value: ReportCategory;
   isSelected: boolean;
-  activeStyle: ViewStyle;
-  accessibilityLabel: string;
-  onSelect: (value: T) => void;
+  onSelect: (value: ReportCategory) => void;
+}
+
+interface SeveritySegmentProps {
+  value: SeverityLevel;
+  isSelected: boolean;
+  onSelect: (value: SeverityLevel) => void;
 }
 
 const REPORT_CATEGORIES: readonly ReportCategory[] = [
@@ -60,48 +67,123 @@ const REPORT_CATEGORIES: readonly ReportCategory[] = [
 
 const SEVERITY_LEVELS: readonly SeverityLevel[] = ['Tinggi', 'Sedang', 'Rendah'];
 
+const PLACEHOLDER_COLOR = '#64748B';
 const CLOSE_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
 const BUTTON_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
 
-const OptionChipInner = <T extends string>({
-  value,
-  isSelected,
-  activeStyle,
-  accessibilityLabel,
-  onSelect,
-}: OptionChipProps<T>) => {
-  const handlePress = useCallback(() => {
-    onSelect(value);
-  }, [onSelect, value]);
-
-  const chipStyle = useMemo(
-    () => [styles.chip, isSelected && activeStyle],
-    [activeStyle, isSelected]
-  );
-
-  const labelStyle = useMemo(
-    () => [styles.chipText, isSelected && styles.textWhite],
-    [isSelected]
-  );
-
-  const accessibilityState = useMemo(() => ({ selected: isSelected }), [isSelected]);
-
-  return (
-    <TouchableOpacity
-      style={chipStyle}
-      onPress={handlePress}
-      hitSlop={CHIP_HIT_SLOP}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={accessibilityState}
-    >
-      <Text style={labelStyle}>{value}</Text>
-    </TouchableOpacity>
-  );
+const getSeveritySegmentStyles = (
+  severity: SeverityLevel,
+  isSelected: boolean
+): { container: ViewStyle; text: TextStyle } => {
+  if (severity === 'Tinggi') {
+    return {
+      container: isSelected
+        ? styles.severityHighActive
+        : styles.severityHighInactive,
+      text: isSelected ? styles.textWhite : styles.severityHighText,
+    };
+  }
+  if (severity === 'Sedang') {
+    return {
+      container: isSelected
+        ? styles.severityMediumActive
+        : styles.severityMediumInactive,
+      text: isSelected ? styles.textWhite : styles.severityMediumText,
+    };
+  }
+  return {
+    container: isSelected
+      ? styles.severityLowActive
+      : styles.severityLowInactive,
+    text: isSelected ? styles.textWhite : styles.severityLowText,
+  };
 };
 
-const OptionChip = React.memo(OptionChipInner) as typeof OptionChipInner;
+const CategoryChip = React.memo(
+  ({ value, isSelected, onSelect }: CategoryChipProps) => {
+    const handlePress = useCallback(() => {
+      onSelect(value);
+    }, [onSelect, value]);
+
+    const chipStyle = useMemo(
+      () => [styles.categoryChip, isSelected && styles.categoryChipActive],
+      [isSelected]
+    );
+
+    const textStyle = useMemo(
+      () => [styles.categoryChipText, isSelected && styles.textWhite],
+      [isSelected]
+    );
+
+    const accessibilityState = useMemo(
+      () => ({ selected: isSelected }),
+      [isSelected]
+    );
+
+    return (
+      <TouchableOpacity
+        style={chipStyle}
+        onPress={handlePress}
+        activeOpacity={0.8}
+        hitSlop={CHIP_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={`Pilih kategori ${value}`}
+        accessibilityState={accessibilityState}
+      >
+        <Text style={textStyle} numberOfLines={1}>
+          {value}
+        </Text>
+      </TouchableOpacity>
+    );
+  }
+);
+
+CategoryChip.displayName = 'CategoryChip';
+
+const SeveritySegment = React.memo(
+  ({ value, isSelected, onSelect }: SeveritySegmentProps) => {
+    const handlePress = useCallback(() => {
+      onSelect(value);
+    }, [onSelect, value]);
+
+    const segmentTheme = useMemo(
+      () => getSeveritySegmentStyles(value, isSelected),
+      [isSelected, value]
+    );
+
+    const containerStyle = useMemo(
+      () => [styles.severitySegment, segmentTheme.container],
+      [segmentTheme.container]
+    );
+
+    const labelStyle = useMemo(
+      () => [styles.severitySegmentText, segmentTheme.text],
+      [segmentTheme.text]
+    );
+
+    const accessibilityState = useMemo(
+      () => ({ selected: isSelected }),
+      [isSelected]
+    );
+
+    return (
+      <TouchableOpacity
+        style={containerStyle}
+        onPress={handlePress}
+        activeOpacity={0.8}
+        hitSlop={CHIP_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={`Pilih tingkat bahaya ${value}`}
+        accessibilityState={accessibilityState}
+      >
+        <Text style={labelStyle}>{value}</Text>
+      </TouchableOpacity>
+    );
+  }
+);
+
+SeveritySegment.displayName = 'SeveritySegment';
 
 const saveEvidencePhoto = async (
   sourceUri: string
@@ -136,16 +218,6 @@ const saveEvidencePhoto = async (
   return destination;
 };
 
-const getSeverityActiveStyle = (severity: SeverityLevel): ViewStyle => {
-  if (severity === 'Tinggi') {
-    return styles.bgRed;
-  }
-  if (severity === 'Sedang') {
-    return styles.bgOrange;
-  }
-  return styles.chipActive;
-};
-
 export const AddReportModal = React.memo(
   ({
     visible,
@@ -167,16 +239,17 @@ export const AddReportModal = React.memo(
     const [description, setDescription] = useState('');
     const [photoUri, setPhotoUri] = useState<string | undefined>();
     const [isSaving, setIsSaving] = useState(false);
+    const [focusedField, setFocusedField] = useState<FocusedField>(null);
 
     const modalOpacity = useSharedValue(0);
-    const modalScale = useSharedValue(0.92);
-    const modalTranslateY = useSharedValue(24);
+    const modalScale = useSharedValue(0.94);
+    const modalTranslateY = useSharedValue(28);
 
     useEffect(() => {
       if (visible) {
         modalOpacity.value = 0;
-        modalScale.value = 0.92;
-        modalTranslateY.value = 24;
+        modalScale.value = 0.94;
+        modalTranslateY.value = 28;
 
         modalOpacity.value = withTiming(1, {
           duration: 220,
@@ -194,8 +267,9 @@ export const AddReportModal = React.memo(
         });
       } else {
         modalOpacity.value = 0;
-        modalScale.value = 0.92;
-        modalTranslateY.value = 24;
+        modalScale.value = 0.94;
+        modalTranslateY.value = 28;
+        setFocusedField(null);
       }
 
       return () => {
@@ -224,25 +298,55 @@ export const AddReportModal = React.memo(
         width: isCenteredDialog
           ? Math.min(width - horizontalSafePadding, 620)
           : width,
-        maxHeight: Math.round(height * (isLandscape ? 0.88 : 0.9)),
-        paddingHorizontal: isLandscape ? 18 : isWideScreen ? 24 : 20,
-        paddingTop: isLandscape ? 14 : 20,
+        maxHeight: Math.round(height * (isLandscape ? 0.9 : 0.92)),
+        paddingHorizontal: isLandscape ? 20 : isWideScreen ? 24 : 20,
+        paddingTop: 12,
         paddingBottom: isCenteredDialog
-          ? isLandscape
-            ? 14
-            : 20
-          : Math.max(insets.bottom, 20),
+          ? Math.max(insets.bottom, 16)
+          : Math.max(insets.bottom, 16),
       };
-    }, [height, insets.bottom, insets.left, insets.right, isCenteredDialog, isLandscape, isWideScreen, width]);
+    }, [
+      height,
+      insets.bottom,
+      insets.left,
+      insets.right,
+      isCenteredDialog,
+      isLandscape,
+      isWideScreen,
+      width,
+    ]);
+
+    const scrollContentStyle = useMemo(
+      () => [
+        styles.scrollContent,
+        { paddingBottom: Math.max(insets.bottom + 12, 20) },
+      ],
+      [insets.bottom]
+    );
 
     const previewImageStyle = useMemo(
-      () => [styles.previewImage, { height: isLandscape ? 120 : 160 }],
+      () => [styles.previewImage, { height: isLandscape ? 120 : 168 }],
       [isLandscape]
     );
 
+    const nikInputStyle = useMemo(
+      () => [styles.input, focusedField === 'nik' && styles.inputFocused],
+      [focusedField]
+    );
+
+    const titleInputStyle = useMemo(
+      () => [styles.input, focusedField === 'title' && styles.inputFocused],
+      [focusedField]
+    );
+
     const textAreaStyle = useMemo(
-      () => [styles.input, styles.textArea, { height: isLandscape ? 70 : 85 }],
-      [isLandscape]
+      () => [
+        styles.input,
+        styles.textArea,
+        { minHeight: isLandscape ? 78 : 104 },
+        focusedField === 'description' && styles.inputFocused,
+      ],
+      [focusedField, isLandscape]
     );
 
     const submitButtonStyle = useMemo(
@@ -254,6 +358,11 @@ export const AddReportModal = React.memo(
       () => ({ disabled: isSaving, busy: isSaving }),
       [isSaving]
     );
+
+    const handleFocusNik = useCallback(() => setFocusedField('nik'), []);
+    const handleFocusTitle = useCallback(() => setFocusedField('title'), []);
+    const handleFocusDescription = useCallback(() => setFocusedField('description'), []);
+    const handleBlurField = useCallback(() => setFocusedField(null), []);
 
     const handlePickImage = useCallback(async (useCamera: boolean) => {
       try {
@@ -360,6 +469,7 @@ export const AddReportModal = React.memo(
       setSeverity('Sedang');
       setDescription('');
       setPhotoUri(undefined);
+      setFocusedField(null);
 
       onClose();
     }, [category, description, nik, onClose, onSubmit, photoUri, severity, title]);
@@ -369,11 +479,12 @@ export const AddReportModal = React.memo(
         visible={visible}
         animationType="none"
         transparent={true}
+        statusBarTranslucent={true}
         onRequestClose={onClose}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
           style={overlayStyle}
         >
           <Animated.View
@@ -384,177 +495,204 @@ export const AddReportModal = React.memo(
               modalAnimatedStyle,
             ]}
           >
+            <View style={styles.dragHandle} />
+
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                Buat Laporan Baru
-              </Text>
+              <View style={styles.modalHeaderTitleGroup}>
+                <Text style={styles.modalTitle}>
+                  Buat Laporan Baru
+                </Text>
+                <Text style={styles.modalSubtitle}>
+                  Bantu jaga lingkungan dan fasilitas kota
+                </Text>
+              </View>
 
               <TouchableOpacity
                 onPress={onClose}
+                style={styles.closeButton}
+                activeOpacity={0.75}
                 hitSlop={CLOSE_HIT_SLOP}
                 accessibilityRole="button"
                 accessibilityLabel="Tutup formulir buat laporan"
               >
-                <Text style={styles.closeIcon}>X</Text>
+                <Text style={styles.closeIcon}>×</Text>
               </TouchableOpacity>
             </View>
 
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.scrollContent}
+              contentContainerStyle={scrollContentStyle}
             >
-              <View style={isLandscape ? styles.landscapeInputRow : undefined}>
-                <View style={isLandscape ? styles.landscapeFieldColumn : undefined}>
+              <View style={isLandscape ? styles.landscapeInputRow : styles.fieldStack}>
+                <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
                   <Text style={styles.label}>
                     NIK Pelapor (Terenkripsi Aman)
                   </Text>
 
                   <TextInput
-                    style={styles.input}
+                    style={nikInputStyle}
                     placeholder="Masukkan 16 digit NIK Anda"
+                    placeholderTextColor={PLACEHOLDER_COLOR}
                     keyboardType="numeric"
                     maxLength={16}
                     value={nik}
                     onChangeText={setNik}
+                    onFocus={handleFocusNik}
+                    onBlur={handleBlurField}
                     accessibilityLabel="Input 16 digit NIK pelapor"
                   />
                 </View>
 
-                <View style={isLandscape ? styles.landscapeFieldColumn : undefined}>
+                <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
                   <Text style={styles.label}>
                     Judul Laporan
                   </Text>
 
                   <TextInput
-                    style={styles.input}
+                    style={titleInputStyle}
                     placeholder="Contoh: Pohon Tumbang di Jl. Melati"
+                    placeholderTextColor={PLACEHOLDER_COLOR}
                     value={title}
                     onChangeText={setTitle}
+                    onFocus={handleFocusTitle}
+                    onBlur={handleBlurField}
                     accessibilityLabel="Input judul laporan"
                   />
                 </View>
               </View>
 
-              <Text style={styles.label}>
-                Kategori
-              </Text>
-
-              <View style={styles.chipRow}>
-                {REPORT_CATEGORIES.map((cat) => (
-                  <OptionChip
-                    key={cat}
-                    value={cat}
-                    isSelected={category === cat}
-                    activeStyle={styles.chipActive}
-                    accessibilityLabel={`Pilih kategori ${cat}`}
-                    onSelect={setCategory}
-                  />
-                ))}
-              </View>
-
-              <Text style={styles.label}>
-                Tingkat Bahaya
-              </Text>
-
-              <View style={styles.chipRow}>
-                {SEVERITY_LEVELS.map((sev) => (
-                  <OptionChip
-                    key={sev}
-                    value={sev}
-                    isSelected={severity === sev}
-                    activeStyle={getSeverityActiveStyle(sev)}
-                    accessibilityLabel={`Pilih tingkat bahaya ${sev}`}
-                    onSelect={setSeverity}
-                  />
-                ))}
-              </View>
-
-              <Text style={styles.label}>
-                Foto Bukti Kejadian
-              </Text>
-
-              <View style={styles.photoActionRow}>
-                <TouchableOpacity
-                  style={styles.photoBtn}
-                  onPress={handlePickCamera}
-                  disabled={isSaving}
-                  hitSlop={BUTTON_HIT_SLOP}
-                  accessibilityRole="button"
-                  accessibilityLabel="Ambil foto bukti menggunakan kamera"
-                  accessibilityState={savingAccessibilityState}
-                >
-                  <Text style={styles.photoBtnText}>
-                    Ambil Foto
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.photoBtn}
-                  onPress={handlePickGallery}
-                  disabled={isSaving}
-                  hitSlop={BUTTON_HIT_SLOP}
-                  accessibilityRole="button"
-                  accessibilityLabel="Pilih foto bukti dari galeri"
-                  accessibilityState={savingAccessibilityState}
-                >
-                  <Text style={styles.photoBtnText}>
-                    Pilih Galeri
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {isSaving && (
-                <Text style={styles.savingText}>
-                  Menyimpan foto...
+              <View style={styles.fieldSection}>
+                <Text style={styles.label}>
+                  Kategori
                 </Text>
-              )}
 
-              {photoUri && (
-                <View style={styles.previewContainer}>
-                  <Image
-                    source={{ uri: photoUri }}
-                    style={previewImageStyle}
-                    accessibilityLabel="Pratinjau foto bukti kejadian"
-                  />
+                <View style={styles.categoryRow}>
+                  {REPORT_CATEGORIES.map((cat) => (
+                    <CategoryChip
+                      key={cat}
+                      value={cat}
+                      isSelected={category === cat}
+                      onSelect={setCategory}
+                    />
+                  ))}
+                </View>
+              </View>
 
-                  <Text style={styles.savedText}>
-                    Foto berhasil disimpan
-                  </Text>
+              <View style={styles.fieldSection}>
+                <Text style={styles.label}>
+                  Tingkat Bahaya
+                </Text>
 
+                <View style={styles.severitySegmentedRow}>
+                  {SEVERITY_LEVELS.map((sev) => (
+                    <SeveritySegment
+                      key={sev}
+                      value={sev}
+                      isSelected={severity === sev}
+                      onSelect={setSeverity}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              <View style={styles.fieldSection}>
+                <Text style={styles.label}>
+                  Foto Bukti Kejadian
+                </Text>
+
+                <View style={styles.photoActionRow}>
                   <TouchableOpacity
-                    style={styles.removePhotoBtn}
-                    onPress={handleRemovePhoto}
+                    style={styles.photoBtn}
+                    onPress={handlePickCamera}
+                    disabled={isSaving}
+                    activeOpacity={0.8}
                     hitSlop={BUTTON_HIT_SLOP}
                     accessibilityRole="button"
-                    accessibilityLabel="Hapus foto bukti dari formulir"
+                    accessibilityLabel="Ambil foto bukti menggunakan kamera"
+                    accessibilityState={savingAccessibilityState}
                   >
-                    <Text style={styles.removePhotoText}>
-                      Hapus Foto dari Form
+                    <Text style={styles.photoBtnText}>
+                      Ambil Foto
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.photoBtn}
+                    onPress={handlePickGallery}
+                    disabled={isSaving}
+                    activeOpacity={0.8}
+                    hitSlop={BUTTON_HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pilih foto bukti dari galeri"
+                    accessibilityState={savingAccessibilityState}
+                  >
+                    <Text style={styles.photoBtnText}>
+                      Pilih Galeri
                     </Text>
                   </TouchableOpacity>
                 </View>
-              )}
 
-              <Text style={styles.label}>
-                Deskripsi Kejadian
-              </Text>
+                {isSaving && (
+                  <Text style={styles.savingText}>
+                    Menyimpan foto...
+                  </Text>
+                )}
 
-              <TextInput
-                style={textAreaStyle}
-                placeholder="Jelaskan detail lokasi dan kondisi terkini..."
-                multiline
-                numberOfLines={4}
-                value={description}
-                onChangeText={setDescription}
-                accessibilityLabel="Input deskripsi kejadian laporan"
-              />
+                {photoUri && (
+                  <View style={styles.previewContainer}>
+                    <Image
+                      source={{ uri: photoUri }}
+                      style={previewImageStyle}
+                      accessibilityLabel="Pratinjau foto bukti kejadian"
+                    />
+
+                    <View style={styles.previewFooter}>
+                      <Text style={styles.savedText}>
+                        Foto berhasil disimpan
+                      </Text>
+
+                      <TouchableOpacity
+                        style={styles.removePhotoBtn}
+                        onPress={handleRemovePhoto}
+                        activeOpacity={0.8}
+                        hitSlop={BUTTON_HIT_SLOP}
+                        accessibilityRole="button"
+                        accessibilityLabel="Hapus foto bukti dari formulir"
+                      >
+                        <Text style={styles.removePhotoText}>
+                          Hapus Foto
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              </View>
+
+              <View style={styles.fieldSection}>
+                <Text style={styles.label}>
+                  Deskripsi Kejadian
+                </Text>
+
+                <TextInput
+                  style={textAreaStyle}
+                  placeholder="Jelaskan detail lokasi dan kondisi terkini..."
+                  placeholderTextColor={PLACEHOLDER_COLOR}
+                  multiline
+                  numberOfLines={4}
+                  value={description}
+                  onChangeText={setDescription}
+                  onFocus={handleFocusDescription}
+                  onBlur={handleBlurField}
+                  accessibilityLabel="Input deskripsi kejadian laporan"
+                />
+              </View>
 
               <TouchableOpacity
                 style={submitButtonStyle}
                 onPress={handleSubmit}
                 disabled={isSaving}
-                activeOpacity={0.8}
+                activeOpacity={0.85}
                 hitSlop={BUTTON_HIT_SLOP}
                 accessibilityRole="button"
                 accessibilityLabel="Kirim laporan"
@@ -577,197 +715,287 @@ AddReportModal.displayName = 'AddReportModal';
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    zIndex: 9999,
+    elevation: 24,
+    backgroundColor: 'rgba(6, 78, 59, 0.45)',
     justifyContent: 'flex-end',
   },
-
   modalOverlayCentered: {
     justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 16,
   },
-
   modalContent: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderColor: '#D1FAE5',
+    shadowColor: '#064E3B',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 24,
   },
-
   modalContentCentered: {
-    borderRadius: 20,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
   },
-
-  scrollContent: {
-    paddingBottom: 24,
+  dragHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 14,
   },
-
-  landscapeInputRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-
-  landscapeFieldColumn: {
-    flex: 1,
-  },
-
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    gap: 12,
+    paddingBottom: 14,
+    marginBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ECFDF5',
   },
-
+  modalHeaderTitleGroup: {
+    flex: 1,
+  },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#0f172a',
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#0F172A',
+    letterSpacing: -0.2,
   },
-
+  modalSubtitle: {
+    fontSize: 12,
+    color: '#475569',
+    marginTop: 2,
+  },
+  closeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   closeIcon: {
-    fontSize: 18,
-    color: '#94a3b8',
-    fontWeight: 'bold',
+    fontSize: 22,
+    lineHeight: 24,
+    color: '#334155',
+    fontWeight: '600',
   },
-
+  scrollContent: {
+    gap: 14,
+  },
+  fieldStack: {
+    gap: 14,
+  },
+  fieldSection: {
+    width: '100%',
+  },
+  landscapeInputRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  landscapeFieldColumn: {
+    flex: 1,
+  },
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#334155',
-    marginTop: 12,
+    color: '#0F172A',
     marginBottom: 6,
   },
-
   input: {
-    backgroundColor: '#f8fafc',
+    height: 48,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
-    padding: 10,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 14,
     fontSize: 14,
+    color: '#0F172A',
   },
-
+  inputFocused: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+  },
   textArea: {
+    height: undefined,
+    paddingVertical: 12,
     textAlignVertical: 'top',
   },
-
-  chipRow: {
+  categoryRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f1f5f9',
+  categoryChip: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#E2E8F0',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-
-  chipActive: {
-    backgroundColor: '#0284c7',
-    borderColor: '#0284c7',
+  categoryChipActive: {
+    backgroundColor: '#047857',
+    borderColor: '#047857',
   },
-
-  chipText: {
-    fontSize: 12,
-    color: '#475569',
+  categoryChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
   },
-
-  bgRed: {
-    backgroundColor: '#ef4444',
-    borderColor: '#ef4444',
+  severitySegmentedRow: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
   },
-
-  bgOrange: {
-    backgroundColor: '#f59e0b',
-    borderColor: '#f59e0b',
+  severitySegment: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-
+  severitySegmentText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  severityHighActive: {
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
+  },
+  severityHighInactive: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  severityHighText: {
+    color: '#DC2626',
+  },
+  severityMediumActive: {
+    backgroundColor: '#D97706',
+    borderColor: '#D97706',
+  },
+  severityMediumInactive: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  severityMediumText: {
+    color: '#D97706',
+  },
+  severityLowActive: {
+    backgroundColor: '#059669',
+    borderColor: '#059669',
+  },
+  severityLowInactive: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  severityLowText: {
+    color: '#059669',
+  },
   textWhite: {
-    color: '#ffffff',
-    fontWeight: 'bold',
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
-
   photoActionRow: {
     flexDirection: 'row',
     gap: 10,
+    width: '100%',
   },
-
   photoBtn: {
     flex: 1,
-    backgroundColor: '#e0f2fe',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#bae6fd',
+    borderColor: '#A7F3D0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-
   photoBtnText: {
-    color: '#0369a1',
+    color: '#047857',
     fontWeight: '600',
     fontSize: 13,
   },
-
   previewContainer: {
     marginTop: 10,
-    alignItems: 'center',
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    backgroundColor: '#F8FAFC',
   },
-
   previewImage: {
     width: '100%',
-    borderRadius: 10,
   },
-
-  savedText: {
-    color: '#16a34a',
-    fontSize: 12,
-    marginTop: 6,
-  },
-
-  savingText: {
-    color: '#0369a1',
-    marginTop: 8,
-    fontSize: 12,
-  },
-
-  removePhotoBtn: {
-    marginTop: 6,
-    backgroundColor: '#fee2e2',
+  previewFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingVertical: 8,
   },
-
-  removePhotoText: {
-    color: '#b91c1c',
+  savedText: {
+    color: '#059669',
     fontSize: 12,
     fontWeight: '600',
   },
-
-  submitButton: {
-    backgroundColor: '#0284c7',
-    paddingVertical: 14,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 12,
+  savingText: {
+    color: '#047857',
+    marginTop: 8,
+    fontSize: 12,
+    fontWeight: '600',
   },
-
+  removePhotoBtn: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  removePhotoText: {
+    color: '#DC2626',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  submitButton: {
+    width: '100%',
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#047857',
+    borderWidth: 1,
+    borderColor: '#065F46',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+    shadowColor: '#047857',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
   disabledButton: {
     opacity: 0.5,
   },
-
   submitButtonText: {
-    color: '#ffffff',
-    fontWeight: 'bold',
+    color: '#FFFFFF',
+    fontWeight: '700',
     fontSize: 15,
+    letterSpacing: 0.2,
   },
 });
