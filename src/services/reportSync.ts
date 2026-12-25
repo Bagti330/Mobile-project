@@ -1,6 +1,7 @@
 import type { ReportCategory, ReportItem, SeverityLevel } from '../types/report';
 import type { OfflineReportQueueItem } from './offlineQueueStorage';
 import { getSupabaseClient } from './supabaseClient';
+import { formatCompactIndonesianDateTime } from '../utils/formatDateTime';
 
 export type ReportStreamStatus =
   | 'idle'
@@ -65,16 +66,7 @@ const formatReportTimestamp = (createdAt: unknown): string => {
   if (typeof createdAt !== 'string' || createdAt.trim().length === 0) {
     return 'Baru saja';
   }
-  const parsedDate = new Date(createdAt);
-  if (Number.isNaN(parsedDate.getTime())) {
-    return createdAt;
-  }
-  return parsedDate.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatCompactIndonesianDateTime(createdAt);
 };
 
 const isReportItem = (value: unknown): value is ReportItem => {
@@ -125,6 +117,11 @@ export const mapSupabaseRowToReportItem = (value: unknown): ReportItem | null =>
       ? value.photo_uri
       : undefined;
 
+  const createdAt =
+    typeof value.created_at === 'string' && value.created_at.trim().length > 0
+      ? value.created_at.trim()
+      : undefined;
+
   return {
     id: value.id,
     title: value.title,
@@ -132,6 +129,7 @@ export const mapSupabaseRowToReportItem = (value: unknown): ReportItem | null =>
     severity: value.severity,
     description: value.description,
     timestamp: formatReportTimestamp(value.created_at),
+    createdAt,
     photoUri,
     coordinate: {
       latitude,
@@ -185,7 +183,9 @@ export const syncReportToServer = async (
   const report = isQueueItem(itemOrReport) ? itemOrReport.payload : itemOrReport;
   const createdAt = isQueueItem(itemOrReport)
     ? itemOrReport.createdAt
-    : new Date().toISOString();
+    : report.createdAt && report.createdAt.trim().length > 0
+      ? report.createdAt.trim()
+      : new Date().toISOString();
   const { reporterNik: _reporterNik, ...publicReport } = report;
 
   const supabase = getSupabaseClient();

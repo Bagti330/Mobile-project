@@ -3,6 +3,7 @@ import { StyleSheet, View, Text, TouchableOpacity, type ViewStyle } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReportItem, SeverityLevel } from '../types/report';
 import { calculateDistanceInKm } from '../utils/haversine';
+import { formatCompactIndonesianDateTime } from '../utils/formatDateTime';
 
 interface ReportDetailCardProps {
   report: ReportItem | null;
@@ -64,6 +65,13 @@ export const ReportDetailCard = React.memo(
       [insets.bottom, insets.left, insets.right]
     );
 
+    const formattedTimestamp = useMemo(() => {
+      if (!report) {
+        return '';
+      }
+      return formatCompactIndonesianDateTime(report.createdAt ?? report.timestamp);
+    }, [report]);
+
     if (!report) {
       return null;
     }
@@ -101,7 +109,7 @@ export const ReportDetailCard = React.memo(
         </View>
 
         <Text style={styles.title}>{report.title}</Text>
-        <Text style={styles.timestamp}>{report.timestamp}</Text>
+        <Text style={styles.timestamp}>{formattedTimestamp}</Text>
         <Text style={styles.desc}>{report.description}</Text>
       </View>
     );

@@ -62,6 +62,7 @@ import {
   type ReportStreamStatus,
 } from '../services/reportSync';
 import { calculateDistanceInKm } from '../utils/haversine';
+import { formatCompactIndonesianDateTime } from '../utils/formatDateTime';
 
 type NativeMapLayerType = 'hybrid' | 'standard';
 
@@ -188,6 +189,11 @@ const ReportListItem = React.memo(
       return formatDistanceLabel(distanceKm);
     }, [gpsCoordinate, item.coordinate]);
 
+    const formattedTimestamp = useMemo(
+      () => formatCompactIndonesianDateTime(item.createdAt ?? item.timestamp),
+      [item.createdAt, item.timestamp]
+    );
+
     const accessibilityState = useMemo(
       () => ({ selected: isSelected }),
       [isSelected]
@@ -216,7 +222,7 @@ const ReportListItem = React.memo(
           </View>
 
           <Text style={styles.cardTimestamp} numberOfLines={1}>
-            {item.timestamp}
+            {formattedTimestamp}
           </Text>
         </View>
 
@@ -700,7 +706,8 @@ export default function HomeScreen() {
       severity: SeverityLevel,
       description: string,
       nik: string,
-      photoUri?: string
+      photoUri?: string,
+      createdAt?: string
     ) => {
       const { token, reporterName } = useAuthStore.getState();
 
@@ -710,13 +717,16 @@ export default function HomeScreen() {
         reporterName: reporterName ?? 'Pelapor Warga',
       });
 
+      const submittedAtIso = createdAt ?? new Date().toISOString();
+
       const newReport: ReportItem = {
         id: Date.now().toString(),
         title,
         category,
         severity,
         description,
-        timestamp: 'Baru saja',
+        timestamp: formatCompactIndonesianDateTime(submittedAtIso),
+        createdAt: submittedAtIso,
         reporterNik: nik,
         photoUri,
         coordinate: {

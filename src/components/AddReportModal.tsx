@@ -31,6 +31,7 @@ import {
   ReportCategory,
   SeverityLevel,
 } from '../types/report';
+import { formatFullIndonesianDateTime } from '../utils/formatDateTime';
 
 interface AddReportModalProps {
   visible: boolean;
@@ -41,7 +42,8 @@ interface AddReportModalProps {
     severity: SeverityLevel,
     description: string,
     nik: string,
-    photoUri?: string
+    photoUri?: string,
+    createdAt?: string
   ) => void;
 }
 
@@ -68,6 +70,7 @@ const REPORT_CATEGORIES: readonly ReportCategory[] = [
 const SEVERITY_LEVELS: readonly SeverityLevel[] = ['Tinggi', 'Sedang', 'Rendah'];
 
 const PLACEHOLDER_COLOR = '#85948E';
+const AUTO_TIME_REFRESH_MS = 30_000;
 const CLOSE_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
 const BUTTON_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
@@ -131,7 +134,7 @@ const CategoryChip = React.memo(
         accessibilityLabel={`Pilih kategori ${value}`}
         accessibilityState={accessibilityState}
       >
-        <Text style={textStyle} numberOfLines={1}>
+        <Text style={textStyle} numberOfLines={2}>
           {value}
         </Text>
       </TouchableOpacity>
@@ -240,10 +243,26 @@ export const AddReportModal = React.memo(
     const [photoUri, setPhotoUri] = useState<string | undefined>();
     const [isSaving, setIsSaving] = useState(false);
     const [focusedField, setFocusedField] = useState<FocusedField>(null);
+    const [capturedAt, setCapturedAt] = useState<Date>(() => new Date());
 
     const modalOpacity = useSharedValue(0);
     const modalScale = useSharedValue(0.94);
     const modalTranslateY = useSharedValue(28);
+
+    useEffect(() => {
+      if (!visible) {
+        return;
+      }
+
+      setCapturedAt(new Date());
+      const intervalId = setInterval(() => {
+        setCapturedAt(new Date());
+      }, AUTO_TIME_REFRESH_MS);
+
+      return () => {
+        clearInterval(intervalId);
+      };
+    }, [visible]);
 
     useEffect(() => {
       if (visible) {
@@ -287,6 +306,11 @@ export const AddReportModal = React.memo(
       ],
     }));
 
+    const formattedCapturedTime = useMemo(
+      () => formatFullIndonesianDateTime(capturedAt),
+      [capturedAt]
+    );
+
     const overlayStyle = useMemo(
       () => [styles.modalOverlay, isCenteredDialog && styles.modalOverlayCentered],
       [isCenteredDialog]
@@ -301,9 +325,7 @@ export const AddReportModal = React.memo(
         maxHeight: Math.round(height * (isLandscape ? 0.9 : 0.92)),
         paddingHorizontal: isLandscape ? 20 : isWideScreen ? 24 : 20,
         paddingTop: 12,
-        paddingBottom: isCenteredDialog
-          ? Math.max(insets.bottom, 16)
-          : Math.max(insets.bottom, 16),
+        paddingBottom: Math.max(insets.bottom, 16),
       };
     }, [
       height,
@@ -319,7 +341,7 @@ export const AddReportModal = React.memo(
     const scrollContentStyle = useMemo(
       () => [
         styles.scrollContent,
-        { paddingBottom: Math.max(insets.bottom + 12, 20) },
+        { paddingBottom: Math.max(insets.bottom + 14, 22) },
       ],
       [insets.bottom]
     );
@@ -343,7 +365,7 @@ export const AddReportModal = React.memo(
       () => [
         styles.input,
         styles.textArea,
-        { minHeight: isLandscape ? 78 : 104 },
+        { minHeight: isLandscape ? 78 : 100 },
         focusedField === 'description' && styles.inputFocused,
       ],
       [focusedField, isLandscape]
@@ -454,13 +476,16 @@ export const AddReportModal = React.memo(
         return;
       }
 
+      const submittedAtIso = new Date().toISOString();
+
       onSubmit(
         title.trim(),
         category,
         severity,
         description.trim(),
         nik.trim(),
-        photoUri
+        photoUri,
+        submittedAtIso
       );
 
       setNik('');
@@ -524,6 +549,23 @@ export const AddReportModal = React.memo(
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={scrollContentStyle}
             >
+              <View
+                style={styles.autoTimeCard}
+                accessible={true}
+                accessibilityLabel={`Waktu laporan otomatis ${formattedCapturedTime}`}
+              >
+                <View style={styles.autoTimeTextGroup}>
+                  <Text style={styles.autoTimeLabel}>Waktu Laporan</Text>
+                  <Text style={styles.autoTimeValue} numberOfLines={1}>
+                    {formattedCapturedTime}
+                  </Text>
+                </View>
+
+                <View style={styles.autoTimeBadge}>
+                  <Text style={styles.autoTimeBadgeText}>Otomatis</Text>
+                </View>
+              </View>
+
               <View style={isLandscape ? styles.landscapeInputRow : styles.fieldStack}>
                 <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
                   <Text style={styles.label}>
@@ -751,14 +793,14 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: '#CBD5D1',
     alignSelf: 'center',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 12,
-    paddingBottom: 14,
+    paddingBottom: 12,
     marginBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#EFF4F2',
@@ -794,6 +836,47 @@ const styles = StyleSheet.create({
   scrollContent: {
     gap: 14,
   },
+  autoTimeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#EFF4F2',
+    borderColor: '#DCE5E1',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  autoTimeTextGroup: {
+    flex: 1,
+    minWidth: 0,
+  },
+  autoTimeLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64746F',
+  },
+  autoTimeValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1E2925',
+    marginTop: 2,
+  },
+  autoTimeBadge: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#DCE5E1',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    flexShrink: 0,
+  },
+  autoTimeBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#2F6F5E',
+  },
   fieldStack: {
     gap: 14,
   },
@@ -814,11 +897,11 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   input: {
-    height: 48,
+    height: 46,
     backgroundColor: '#F6F8F7',
     borderWidth: 1,
     borderColor: '#DCE5E1',
-    borderRadius: 14,
+    borderRadius: 12,
     paddingHorizontal: 14,
     fontSize: 14,
     color: '#1E2925',
@@ -835,13 +918,15 @@ const styles = StyleSheet.create({
   },
   categoryRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
+    width: '100%',
   },
   categoryChip: {
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: 14,
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    borderRadius: 12,
     backgroundColor: '#F6F8F7',
     borderWidth: 1,
     borderColor: '#DCE5E1',
@@ -853,9 +938,11 @@ const styles = StyleSheet.create({
     borderColor: '#2F6F5E',
   },
   categoryChipText: {
-    fontSize: 13,
+    fontSize: 12,
+    lineHeight: 15,
     fontWeight: '600',
     color: '#1E2925',
+    textAlign: 'center',
   },
   severitySegmentedRow: {
     flexDirection: 'row',
@@ -864,8 +951,8 @@ const styles = StyleSheet.create({
   },
   severitySegment: {
     flex: 1,
-    height: 40,
-    borderRadius: 14,
+    height: 42,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -918,8 +1005,8 @@ const styles = StyleSheet.create({
   },
   photoBtn: {
     flex: 1,
-    height: 46,
-    borderRadius: 14,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: '#EFF4F2',
     borderWidth: 1,
     borderColor: '#DCE5E1',
@@ -933,7 +1020,7 @@ const styles = StyleSheet.create({
   },
   previewContainer: {
     marginTop: 10,
-    borderRadius: 16,
+    borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: '#DCE5E1',
@@ -975,14 +1062,14 @@ const styles = StyleSheet.create({
   },
   submitButton: {
     width: '100%',
-    height: 52,
-    borderRadius: 16,
+    height: 50,
+    borderRadius: 14,
     backgroundColor: '#2F6F5E',
     borderWidth: 1,
     borderColor: '#235347',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
+    marginTop: 4,
     shadowColor: '#235347',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,

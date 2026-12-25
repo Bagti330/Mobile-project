@@ -119,9 +119,47 @@ describe('AddReportModal', () => {
       'Tinggi',
       'Aspal amblas sedalam 30cm di jalur kiri.',
       '3573011234567890',
-      undefined
+      undefined,
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)
     );
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('displays automatic read-only report date and time with Otomatis badge and cleans up timer on unmount', async () => {
+    jest.useFakeTimers();
+    const setIntervalSpy = jest.spyOn(globalThis, 'setInterval');
+    const clearIntervalSpy = jest.spyOn(globalThis, 'clearInterval');
+    try {
+      jest.setSystemTime(new Date(2026, 11, 25, 14, 37, 0));
+
+      const onSubmit = jest.fn();
+      const onClose = jest.fn();
+
+      const { unmount } = await renderAddReportModal({
+        visible: true,
+        onClose,
+        onSubmit,
+      });
+
+      expect(screen.getByText('Waktu Laporan')).toBeTruthy();
+      expect(screen.getByText('Otomatis')).toBeTruthy();
+      expect(
+        screen.getByText(/Jumat, 25 Desember 2026 • 14\.37/)
+      ).toBeTruthy();
+
+      expect(screen.queryByPlaceholderText(/tanggal|waktu|jam/i)).toBeNull();
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 30_000);
+      const createdIntervalHandle = setIntervalSpy.mock.results[0]?.value;
+
+      await unmount();
+
+      expect(clearIntervalSpy).toHaveBeenCalledWith(createdIntervalHandle);
+    } finally {
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
   });
 
   it('invokes onClose when close button is pressed', async () => {

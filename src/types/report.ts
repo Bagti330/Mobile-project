@@ -8,8 +8,9 @@ export interface ReportItem {
   severity: SeverityLevel;
   description: string;
   timestamp: string;
-  reporterNik?: string; // Akan dienkripsi via expo-secure-store
-  photoUri?: string;    // Path foto dari expo-file-system
+  createdAt?: string;
+  reporterNik?: string;
+  photoUri?: string;
   coordinate: {
     latitude: number;
     longitude: number;
