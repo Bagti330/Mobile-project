@@ -7,6 +7,9 @@ const resetAuthStore = () => {
     nik: null,
     token: null,
     reporterName: null,
+    userId: null,
+    email: null,
+    avatarUri: null,
     isAuthenticated: false,
     isHydrated: false,
     isLoading: false,
@@ -132,5 +135,60 @@ describe('useAuthStore', () => {
 
     useAuthStore.getState().clearError();
     expect(useAuthStore.getState().lastError).toBeNull();
+  });
+
+  it('persists and hydrates email, userId, and permanent avatarUri across app restarts', async () => {
+    await useAuthStore.getState().saveCredentials({
+      nik: '3573011234567890',
+      token: 'jwt-supabase-token',
+      reporterName: 'Andi Wijaya',
+      email: 'andi@civicpulse.id',
+      userId: 'user-uuid-123',
+      avatarUri: 'file:///mock-docs/avatar/profile_avatar.jpg',
+    });
+
+    resetAuthStore();
+    await useAuthStore.getState().hydrateAuth();
+
+    const state = useAuthStore.getState();
+    expect(state.nik).toBe('3573011234567890');
+    expect(state.reporterName).toBe('Andi Wijaya');
+    expect(state.email).toBe('andi@civicpulse.id');
+    expect(state.userId).toBe('user-uuid-123');
+    expect(state.avatarUri).toBe('file:///mock-docs/avatar/profile_avatar.jpg');
+    expect(state.isAuthenticated).toBe(true);
+  });
+
+  it('updates avatarUri persistently in secure storage and records error when write fails', async () => {
+    await useAuthStore.getState().saveCredentials({
+      nik: '3573011234567890',
+      token: 'token-abc',
+      reporterName: 'Sari Dewi',
+      email: 'sari@civicpulse.id',
+      userId: 'user-456',
+      avatarUri: null,
+    });
+
+    await useAuthStore
+      .getState()
+      .updateAvatarUri('file:///mock-docs/avatar/profile_avatar.jpg');
+
+    expect(useAuthStore.getState().avatarUri).toBe(
+      'file:///mock-docs/avatar/profile_avatar.jpg'
+    );
+    expect(
+      await SecureStore.getItemAsync(SECURE_STORAGE_KEYS.AVATAR_URI)
+    ).toBe('file:///mock-docs/avatar/profile_avatar.jpg');
+
+    jest
+      .spyOn(SecureStore, 'setItemAsync')
+      .mockRejectedValueOnce(new Error('Storage penuh'));
+
+    await useAuthStore
+      .getState()
+      .updateAvatarUri('file:///mock-docs/avatar/next.jpg');
+
+    expect(useAuthStore.getState().lastError).toContain('Storage penuh');
+    expect(useAuthStore.getState().isLoading).toBe(false);
   });
 });

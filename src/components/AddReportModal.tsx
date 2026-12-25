@@ -31,11 +31,15 @@ import {
   ReportCategory,
   SeverityLevel,
 } from '../types/report';
+import { useAuthStore } from '../store/useAuthStore';
+import { maskNik } from '../services/authService';
 import { formatFullIndonesianDateTime } from '../utils/formatDateTime';
 
 interface AddReportModalProps {
   visible: boolean;
   onClose: () => void;
+  registeredNik?: string | null;
+  reporterName?: string | null;
   onSubmit: (
     title: string,
     category: ReportCategory,
@@ -225,6 +229,8 @@ export const AddReportModal = React.memo(
   ({
     visible,
     onClose,
+    registeredNik,
+    reporterName,
     onSubmit,
   }: AddReportModalProps) => {
     const { width, height } = useWindowDimensions();
@@ -232,6 +238,21 @@ export const AddReportModal = React.memo(
     const isLandscape = width > height;
     const isWideScreen = width >= 640;
     const isCenteredDialog = isLandscape || isWideScreen;
+
+    const storeNik = useAuthStore((state) => state.nik);
+    const storeReporterName = useAuthStore((state) => state.reporterName);
+
+    const effectiveRegisteredNik = (
+      registeredNik !== undefined ? registeredNik : storeNik
+    )?.trim() ?? '';
+    const hasRegisteredNik = /^\d{16}$/.test(effectiveRegisteredNik);
+    const displayReporterName =
+      (reporterName !== undefined ? reporterName : storeReporterName)?.trim() ||
+      'Pelapor Warga';
+    const maskedRegisteredNik = useMemo(
+      () => maskNik(effectiveRegisteredNik),
+      [effectiveRegisteredNik]
+    );
 
     const [nik, setNik] = useState('');
     const [title, setTitle] = useState('');
@@ -458,7 +479,9 @@ export const AddReportModal = React.memo(
     }, []);
 
     const handleSubmit = useCallback(() => {
-      if (!/^\d{16}$/.test(nik.trim())) {
+      const resolvedNik = hasRegisteredNik ? effectiveRegisteredNik : nik.trim();
+
+      if (!/^\d{16}$/.test(resolvedNik)) {
         Alert.alert(
           'Validasi NIK',
           'Mohon masukkan 16 digit NIK yang valid.'
@@ -483,7 +506,7 @@ export const AddReportModal = React.memo(
         category,
         severity,
         description.trim(),
-        nik.trim(),
+        resolvedNik,
         photoUri,
         submittedAtIso
       );
@@ -497,7 +520,18 @@ export const AddReportModal = React.memo(
       setFocusedField(null);
 
       onClose();
-    }, [category, description, nik, onClose, onSubmit, photoUri, severity, title]);
+    }, [
+      category,
+      description,
+      effectiveRegisteredNik,
+      hasRegisteredNik,
+      nik,
+      onClose,
+      onSubmit,
+      photoUri,
+      severity,
+      title,
+    ]);
 
     return (
       <Modal
@@ -566,43 +600,82 @@ export const AddReportModal = React.memo(
                 </View>
               </View>
 
-              <View style={isLandscape ? styles.landscapeInputRow : styles.fieldStack}>
-                <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
-                  <Text style={styles.label}>
-                    NIK Pelapor (Terenkripsi Aman)
-                  </Text>
+              {hasRegisteredNik ? (
+                <>
+                  <View
+                    style={styles.verifiedAccountCard}
+                    accessible={true}
+                    accessibilityLabel={`Pelapor ${displayReporterName}, NIK terverifikasi otomatis dari akun`}
+                  >
+                    <View style={styles.verifiedAccountTopRow}>
+                      <Text style={styles.verifiedReporterName} numberOfLines={1}>
+                        {displayReporterName}
+                      </Text>
+                      <Text style={styles.verifiedMaskedNik}>
+                        {maskedRegisteredNik}
+                      </Text>
+                    </View>
+                    <Text style={styles.verifiedStatusText}>
+                      NIK Terverifikasi (Otomatis dari Akun)
+                    </Text>
+                  </View>
 
-                  <TextInput
-                    style={nikInputStyle}
-                    placeholder="Masukkan 16 digit NIK Anda"
-                    placeholderTextColor={PLACEHOLDER_COLOR}
-                    keyboardType="numeric"
-                    maxLength={16}
-                    value={nik}
-                    onChangeText={setNik}
-                    onFocus={handleFocusNik}
-                    onBlur={handleBlurField}
-                    accessibilityLabel="Input 16 digit NIK pelapor"
-                  />
+                  <View style={styles.fieldSection}>
+                    <Text style={styles.label}>
+                      Judul Laporan
+                    </Text>
+
+                    <TextInput
+                      style={titleInputStyle}
+                      placeholder="Contoh: Pohon Tumbang di Jl. Melati"
+                      placeholderTextColor={PLACEHOLDER_COLOR}
+                      value={title}
+                      onChangeText={setTitle}
+                      onFocus={handleFocusTitle}
+                      onBlur={handleBlurField}
+                      accessibilityLabel="Input judul laporan"
+                    />
+                  </View>
+                </>
+              ) : (
+                <View style={isLandscape ? styles.landscapeInputRow : styles.fieldStack}>
+                  <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
+                    <Text style={styles.label}>
+                      NIK Pelapor (Terenkripsi Aman)
+                    </Text>
+
+                    <TextInput
+                      style={nikInputStyle}
+                      placeholder="Masukkan 16 digit NIK Anda"
+                      placeholderTextColor={PLACEHOLDER_COLOR}
+                      keyboardType="numeric"
+                      maxLength={16}
+                      value={nik}
+                      onChangeText={setNik}
+                      onFocus={handleFocusNik}
+                      onBlur={handleBlurField}
+                      accessibilityLabel="Input 16 digit NIK pelapor"
+                    />
+                  </View>
+
+                  <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
+                    <Text style={styles.label}>
+                      Judul Laporan
+                    </Text>
+
+                    <TextInput
+                      style={titleInputStyle}
+                      placeholder="Contoh: Pohon Tumbang di Jl. Melati"
+                      placeholderTextColor={PLACEHOLDER_COLOR}
+                      value={title}
+                      onChangeText={setTitle}
+                      onFocus={handleFocusTitle}
+                      onBlur={handleBlurField}
+                      accessibilityLabel="Input judul laporan"
+                    />
+                  </View>
                 </View>
-
-                <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
-                  <Text style={styles.label}>
-                    Judul Laporan
-                  </Text>
-
-                  <TextInput
-                    style={titleInputStyle}
-                    placeholder="Contoh: Pohon Tumbang di Jl. Melati"
-                    placeholderTextColor={PLACEHOLDER_COLOR}
-                    value={title}
-                    onChangeText={setTitle}
-                    onFocus={handleFocusTitle}
-                    onBlur={handleBlurField}
-                    accessibilityLabel="Input judul laporan"
-                  />
-                </View>
-              </View>
+              )}
 
               <View style={styles.fieldSection}>
                 <Text style={styles.label}>
@@ -875,6 +948,37 @@ const styles = StyleSheet.create({
   autoTimeBadgeText: {
     fontSize: 11,
     fontWeight: '700',
+    color: '#2F6F5E',
+  },
+  verifiedAccountCard: {
+    backgroundColor: '#EFF4F2',
+    borderColor: '#DCE5E1',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  verifiedAccountTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  verifiedReporterName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E2925',
+  },
+  verifiedMaskedNik: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#235347',
+  },
+  verifiedStatusText: {
+    fontSize: 11,
+    fontWeight: '600',
     color: '#2F6F5E',
   },
   fieldStack: {

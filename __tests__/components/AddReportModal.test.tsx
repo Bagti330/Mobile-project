@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { AddReportModal } from '@/components/AddReportModal';
+import { useAuthStore } from '@/store/useAuthStore';
 
 jest.mock('expo-image-picker', () => ({
   MediaTypeOptions: { Images: 'Images' },
@@ -27,6 +28,8 @@ const renderAddReportModal = async (props: {
   visible: boolean;
   onClose: () => void;
   onSubmit: jest.Mock;
+  registeredNik?: string | null;
+  reporterName?: string | null;
 }) => {
   return render(
     <SafeAreaProvider initialMetrics={INITIAL_SAFE_AREA_METRICS}>
@@ -34,6 +37,8 @@ const renderAddReportModal = async (props: {
         visible={props.visible}
         onClose={props.onClose}
         onSubmit={props.onSubmit}
+        registeredNik={props.registeredNik}
+        reporterName={props.reporterName}
       />
     </SafeAreaProvider>
   );
@@ -44,6 +49,18 @@ describe('AddReportModal', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    useAuthStore.setState({
+      nik: null,
+      token: null,
+      reporterName: null,
+      userId: null,
+      email: null,
+      avatarUri: null,
+      isAuthenticated: false,
+      isHydrated: true,
+      isLoading: false,
+      lastError: null,
+    });
     alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   });
 
@@ -172,5 +189,46 @@ describe('AddReportModal', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('hides manual NIK input and submits automatically using registered account NIK', async () => {
+    const onSubmit = jest.fn();
+    const onClose = jest.fn();
+
+    await renderAddReportModal({
+      visible: true,
+      onClose,
+      onSubmit,
+      registeredNik: '3573011234567890',
+      reporterName: 'Rina Kusuma',
+    });
+
+    expect(screen.queryByLabelText('Input 16 digit NIK pelapor')).toBeNull();
+    expect(screen.getByText('Rina Kusuma')).toBeTruthy();
+    expect(screen.getByText('3573 •••• •••• 7890')).toBeTruthy();
+    expect(
+      screen.getByText('NIK Terverifikasi (Otomatis dari Akun)')
+    ).toBeTruthy();
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Input judul laporan'),
+      'Lampu Jalan Padam'
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Input deskripsi kejadian laporan'),
+      'Tiga tiang lampu jalan padam total sejak malam.'
+    );
+    await fireEvent.press(screen.getByLabelText('Kirim laporan'));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      'Lampu Jalan Padam',
+      'Bencana Alam',
+      'Sedang',
+      'Tiga tiang lampu jalan padam total sejak malam.',
+      '3573011234567890',
+      undefined,
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,6 +5,9 @@ export const SECURE_STORAGE_KEYS = {
   TOKEN: 'civic_pulse_auth_token',
   NIK: 'civic_pulse_reporter_nik',
   REPORTER_NAME: 'civic_pulse_reporter_name',
+  EMAIL: 'civic_pulse_reporter_email',
+  USER_ID: 'civic_pulse_user_id',
+  AVATAR_URI: 'civic_pulse_avatar_uri',
 } as const;
 
 export type SecureStorageKey = (typeof SECURE_STORAGE_KEYS)[keyof typeof SECURE_STORAGE_KEYS];
@@ -13,12 +16,18 @@ export interface AuthCredentials {
   nik: string;
   token: string;
   reporterName: string;
+  email?: string | null;
+  userId?: string | null;
+  avatarUri?: string | null;
 }
 
 export interface StoredAuthCredentials {
   nik: string | null;
   token: string | null;
   reporterName: string | null;
+  email: string | null;
+  userId: string | null;
+  avatarUri: string | null;
 }
 
 export interface SafeAuthCredentialsResult {
@@ -30,6 +39,9 @@ const EMPTY_CREDENTIALS: StoredAuthCredentials = {
   nik: null,
   token: null,
   reporterName: null,
+  email: null,
+  userId: null,
+  avatarUri: null,
 };
 
 const extractStorageErrorMessage = (error: unknown, fallback: string): string => {
@@ -113,6 +125,39 @@ export const deleteSecureItem = async (key: SecureStorageKey): Promise<void> => 
   }
 };
 
+const persistOptionalSecureField = async (
+  key: SecureStorageKey,
+  value: string | null | undefined
+): Promise<void> => {
+  if (value === undefined) {
+    return;
+  }
+  const normalized = value?.trim() ?? '';
+  if (normalized.length > 0) {
+    await setSecureItem(key, normalized);
+    return;
+  }
+  await deleteSecureItem(key);
+};
+
+export const saveAvatarUriSecure = async (avatarUri: string | null): Promise<void> => {
+  try {
+    const normalized = avatarUri?.trim() ?? '';
+    if (normalized.length > 0) {
+      await setSecureItem(SECURE_STORAGE_KEYS.AVATAR_URI, normalized);
+      return;
+    }
+    await deleteSecureItem(SECURE_STORAGE_KEYS.AVATAR_URI);
+  } catch (error: unknown) {
+    const message = extractStorageErrorMessage(
+      error,
+      'Gagal menyimpan URI foto profil ke penyimpanan aman.'
+    );
+    console.error('Gagal memperbarui URI foto profil:', message);
+    throw new Error(message);
+  }
+};
+
 export const saveAuthCredentials = async (credentials: AuthCredentials): Promise<void> => {
   try {
     const normalizedNik = credentials.nik.trim();
@@ -127,6 +172,9 @@ export const saveAuthCredentials = async (credentials: AuthCredentials): Promise
       setSecureItem(SECURE_STORAGE_KEYS.NIK, normalizedNik),
       setSecureItem(SECURE_STORAGE_KEYS.TOKEN, normalizedToken),
       setSecureItem(SECURE_STORAGE_KEYS.REPORTER_NAME, normalizedName),
+      persistOptionalSecureField(SECURE_STORAGE_KEYS.EMAIL, credentials.email),
+      persistOptionalSecureField(SECURE_STORAGE_KEYS.USER_ID, credentials.userId),
+      persistOptionalSecureField(SECURE_STORAGE_KEYS.AVATAR_URI, credentials.avatarUri),
     ]);
   } catch (error: unknown) {
     const message = extractStorageErrorMessage(
@@ -151,10 +199,13 @@ const readSecureItemStrict = async (key: SecureStorageKey): Promise<string | nul
 
 export const getAuthCredentialsSafe = async (): Promise<SafeAuthCredentialsResult> => {
   try {
-    const [nik, token, reporterName] = await Promise.all([
+    const [nik, token, reporterName, email, userId, avatarUri] = await Promise.all([
       readSecureItemStrict(SECURE_STORAGE_KEYS.NIK),
       readSecureItemStrict(SECURE_STORAGE_KEYS.TOKEN),
       readSecureItemStrict(SECURE_STORAGE_KEYS.REPORTER_NAME),
+      readSecureItemStrict(SECURE_STORAGE_KEYS.EMAIL),
+      readSecureItemStrict(SECURE_STORAGE_KEYS.USER_ID),
+      readSecureItemStrict(SECURE_STORAGE_KEYS.AVATAR_URI),
     ]);
 
     return {
@@ -162,6 +213,9 @@ export const getAuthCredentialsSafe = async (): Promise<SafeAuthCredentialsResul
         nik,
         token,
         reporterName,
+        email,
+        userId,
+        avatarUri,
       },
       error: null,
     };
@@ -189,6 +243,9 @@ export const clearAuthCredentials = async (): Promise<void> => {
       deleteSecureItem(SECURE_STORAGE_KEYS.NIK),
       deleteSecureItem(SECURE_STORAGE_KEYS.TOKEN),
       deleteSecureItem(SECURE_STORAGE_KEYS.REPORTER_NAME),
+      deleteSecureItem(SECURE_STORAGE_KEYS.EMAIL),
+      deleteSecureItem(SECURE_STORAGE_KEYS.USER_ID),
+      deleteSecureItem(SECURE_STORAGE_KEYS.AVATAR_URI),
     ]);
   } catch (error: unknown) {
     const message = extractStorageErrorMessage(

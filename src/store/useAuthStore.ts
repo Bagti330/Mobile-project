@@ -4,18 +4,23 @@ import {
   clearAuthCredentials,
   getAuthCredentialsSafe,
   saveAuthCredentials,
+  saveAvatarUriSecure,
 } from '../services/secureStorage';
 
 export interface AuthState {
   nik: string | null;
   token: string | null;
   reporterName: string | null;
+  userId: string | null;
+  email: string | null;
+  avatarUri: string | null;
   isAuthenticated: boolean;
   isHydrated: boolean;
   isLoading: boolean;
   lastError: string | null;
   hydrateAuth: () => Promise<void>;
   saveCredentials: (credentials: AuthCredentials) => Promise<void>;
+  updateAvatarUri: (avatarUri: string | null) => Promise<void>;
   clearCredentials: () => Promise<void>;
   clearError: () => void;
 }
@@ -27,10 +32,21 @@ const extractAuthErrorMessage = (error: unknown, fallback: string): string => {
   return fallback;
 };
 
-export const useAuthStore = create<AuthState>((set) => ({
+const normalizeOptionalField = (value: string | null | undefined): string | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+};
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   nik: null,
   token: null,
   reporterName: null,
+  userId: null,
+  email: null,
+  avatarUri: null,
   isAuthenticated: false,
   isHydrated: false,
   isLoading: false,
@@ -45,13 +61,16 @@ export const useAuthStore = create<AuthState>((set) => ({
 
     try {
       const { credentials, error } = await getAuthCredentialsSafe();
-      const { nik, token, reporterName } = credentials;
+      const { nik, token, reporterName, email, userId, avatarUri } = credentials;
       const isAuthenticated = Boolean(nik && token && reporterName);
 
       set({
         nik,
         token,
         reporterName,
+        email,
+        userId,
+        avatarUri,
         isAuthenticated,
         lastError: error,
       });
@@ -65,6 +84,9 @@ export const useAuthStore = create<AuthState>((set) => ({
         nik: null,
         token: null,
         reporterName: null,
+        userId: null,
+        email: null,
+        avatarUri: null,
         isAuthenticated: false,
         lastError: message,
       });
@@ -80,10 +102,27 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ isLoading: true, lastError: null });
 
     try {
+      const currentState = get();
+      const nextEmail =
+        credentials.email === undefined
+          ? currentState.email
+          : normalizeOptionalField(credentials.email);
+      const nextUserId =
+        credentials.userId === undefined
+          ? currentState.userId
+          : normalizeOptionalField(credentials.userId);
+      const nextAvatarUri =
+        credentials.avatarUri === undefined
+          ? currentState.avatarUri
+          : normalizeOptionalField(credentials.avatarUri);
+
       const sanitized: AuthCredentials = {
         nik: credentials.nik.trim(),
         token: credentials.token.trim(),
         reporterName: credentials.reporterName.trim(),
+        ...(credentials.email !== undefined ? { email: nextEmail } : {}),
+        ...(credentials.userId !== undefined ? { userId: nextUserId } : {}),
+        ...(credentials.avatarUri !== undefined ? { avatarUri: nextAvatarUri } : {}),
       };
 
       await saveAuthCredentials(sanitized);
@@ -92,6 +131,9 @@ export const useAuthStore = create<AuthState>((set) => ({
         nik: sanitized.nik,
         token: sanitized.token,
         reporterName: sanitized.reporterName,
+        email: nextEmail,
+        userId: nextUserId,
+        avatarUri: nextAvatarUri,
         isAuthenticated: true,
         isHydrated: true,
         lastError: null,
@@ -108,6 +150,30 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
+  updateAvatarUri: async (avatarUri: string | null) => {
+    set({ isLoading: true, lastError: null });
+
+    try {
+      const normalizedUri = normalizeOptionalField(avatarUri);
+      await saveAvatarUriSecure(normalizedUri);
+
+      set((state) => ({
+        ...state,
+        avatarUri: normalizedUri,
+        lastError: null,
+      }));
+    } catch (error: unknown) {
+      const message = extractAuthErrorMessage(
+        error,
+        'Gagal menyimpan foto profil ke penyimpanan aman.'
+      );
+      console.error('Gagal memperbarui foto profil di store:', message);
+      set({ lastError: message });
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
   clearCredentials: async () => {
     set({ isLoading: true, lastError: null });
 
@@ -118,6 +184,9 @@ export const useAuthStore = create<AuthState>((set) => ({
         nik: null,
         token: null,
         reporterName: null,
+        userId: null,
+        email: null,
+        avatarUri: null,
         isAuthenticated: false,
         isHydrated: true,
         lastError: null,
@@ -132,6 +201,9 @@ export const useAuthStore = create<AuthState>((set) => ({
         nik: null,
         token: null,
         reporterName: null,
+        userId: null,
+        email: null,
+        avatarUri: null,
         isAuthenticated: false,
         isHydrated: true,
         lastError: message,

@@ -12,6 +12,7 @@ import {
   StyleSheet,
   View,
   Text,
+  Image,
   Platform,
   Pressable,
   TouchableOpacity,
@@ -41,6 +42,8 @@ import { useReportSearch } from '../hooks/useReportSearch';
 import { CustomMarker } from '../components/CustomMarker';
 import { ReportDetailCard } from '../components/ReportDetailCard';
 import { AddReportModal } from '../components/AddReportModal';
+import { AuthModal } from '../components/AuthModal';
+import { AccountModal } from '../components/AccountModal';
 import { StatusBanner } from '../components/StatusBanner';
 import { SearchFilterBar } from '../components/SearchFilterBar';
 import { WebMapView } from '../components/WebMapView';
@@ -55,6 +58,7 @@ import {
   ReportItem,
 } from '../types/report';
 import { checkSavedFiles } from '../services/checkStorage';
+import { getAccountInitials } from '../services/authService';
 import {
   fetchInitialReports,
   subscribeToReportStream,
@@ -261,6 +265,10 @@ export default function HomeScreen() {
   const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
   const saveCredentials = useAuthStore((state) => state.saveCredentials);
   const isHydrated = useAuthStore((state) => state.isHydrated);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const authNik = useAuthStore((state) => state.nik);
+  const authReporterName = useAuthStore((state) => state.reporterName);
+  const authAvatarUri = useAuthStore((state) => state.avatarUri);
 
   const enqueueOfflineReport = useNetworkStore((state) => state.enqueueOfflineReport);
   const isSyncing = useNetworkStore((state) => state.isSyncing);
@@ -275,6 +283,10 @@ export default function HomeScreen() {
   const { location, errorMsg, isLoadingLocation } = useLocationTracking();
 
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [isAuthModalVisible, setIsAuthModalVisible] = useState(false);
+  const [isAccountModalVisible, setIsAccountModalVisible] = useState(false);
+  const [pendingOpenReport, setPendingOpenReport] = useState(false);
+  const [authReasonMessage, setAuthReasonMessage] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [isLoadingCloudReports, setIsLoadingCloudReports] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -488,12 +500,59 @@ export default function HomeScreen() {
     });
   }, [createButtonScale]);
 
+  const hasVerifiedAccount = Boolean(
+    isAuthenticated && authNik && /^\d{16}$/.test(authNik)
+  );
+
+  const accountInitials = useMemo(
+    () => getAccountInitials(authReporterName),
+    [authReporterName]
+  );
+
   const handleOpenModal = useCallback(() => {
+    const { isAuthenticated: loggedIn, nik: storedNik } = useAuthStore.getState();
+    if (!loggedIn || !storedNik || !/^\d{16}$/.test(storedNik)) {
+      setPendingOpenReport(true);
+      setAuthReasonMessage(
+        'Masuk atau daftar akun terlebih dahulu untuk mengirim laporan'
+      );
+      setIsAuthModalVisible(true);
+      return;
+    }
     setIsModalVisible(true);
   }, []);
 
   const handleCloseModal = useCallback(() => {
     setIsModalVisible(false);
+  }, []);
+
+  const handlePressAccountAvatar = useCallback(() => {
+    if (hasVerifiedAccount) {
+      setIsAccountModalVisible(true);
+      return;
+    }
+    setPendingOpenReport(false);
+    setAuthReasonMessage(null);
+    setIsAuthModalVisible(true);
+  }, [hasVerifiedAccount]);
+
+  const handleCloseAuthModal = useCallback(() => {
+    setIsAuthModalVisible(false);
+    setPendingOpenReport(false);
+    setAuthReasonMessage(null);
+  }, []);
+
+  const handleAuthSuccess = useCallback(() => {
+    setIsAuthModalVisible(false);
+    setAuthReasonMessage(null);
+    if (pendingOpenReport) {
+      setPendingOpenReport(false);
+      setIsModalVisible(true);
+    }
+  }, [pendingOpenReport]);
+
+  const handleCloseAccountModal = useCallback(() => {
+    setIsAccountModalVisible(false);
   }, []);
 
   const handleResetFilters = useCallback(() => {
@@ -941,6 +1000,57 @@ export default function HomeScreen() {
     );
   }, [handleResetFilters, hasActiveFilter, isSearching]);
 
+  const avatarButtonPositionStyle = useMemo<ViewStyle>(
+    () => ({
+      top: Math.max(insets.top + 10, 14),
+      right: isLandscape ? 32 : Math.max(insets.right + 14, 16),
+    }),
+    [insets.right, insets.top, isLandscape]
+  );
+
+  const anyModalVisible =
+    isModalVisible || isAuthModalVisible || isAccountModalVisible;
+
+  const renderAccountAvatarButton = () => {
+    if (anyModalVisible) {
+      return null;
+    }
+
+    return (
+      <TouchableOpacity
+        style={[
+          styles.avatarFloatingButton,
+          hasVerifiedAccount && styles.avatarFloatingButtonActive,
+          avatarButtonPositionStyle,
+        ]}
+        onPress={handlePressAccountAvatar}
+        activeOpacity={0.85}
+        hitSlop={DEFAULT_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={
+          hasVerifiedAccount
+            ? `Buka profil akun ${authReporterName ?? 'pelapor'}`
+            : 'Masuk atau daftar akun pelapor'
+        }
+      >
+        {hasVerifiedAccount && authAvatarUri ? (
+          <Image
+            source={{ uri: authAvatarUri }}
+            style={styles.avatarFloatingImage}
+            accessibilityLabel="Foto profil akun"
+          />
+        ) : hasVerifiedAccount ? (
+          <Text style={styles.avatarFloatingInitials}>{accountInitials}</Text>
+        ) : (
+          <View style={styles.guestIconWrapper}>
+            <View style={styles.guestIconHead} />
+            <View style={styles.guestIconBody} />
+          </View>
+        )}
+      </TouchableOpacity>
+    );
+  };
+
   const renderCreateReportButton = () => (
     <Animated.View style={[styles.headerCreateContainer, createButtonAnimatedStyle]}>
       <Pressable
@@ -1102,7 +1212,9 @@ export default function HomeScreen() {
 
           {renderMapSurface()}
 
-          {!isWeb && !isModalVisible && (
+          {renderAccountAvatarButton()}
+
+          {!isWeb && !anyModalVisible && (
             <View style={[styles.mapControlsBar, landscapeControlsPositionStyle]}>
               {renderMapControlsButtons()}
             </View>
@@ -1170,7 +1282,21 @@ export default function HomeScreen() {
         <AddReportModal
           visible={isModalVisible}
           onClose={handleCloseModal}
+          registeredNik={authNik}
+          reporterName={authReporterName}
           onSubmit={handleAddReport}
+        />
+
+        <AuthModal
+          visible={isAuthModalVisible}
+          reasonMessage={authReasonMessage}
+          onClose={handleCloseAuthModal}
+          onAuthSuccess={handleAuthSuccess}
+        />
+
+        <AccountModal
+          visible={isAccountModalVisible}
+          onClose={handleCloseAccountModal}
         />
       </SafeAreaView>
     );
@@ -1200,7 +1326,9 @@ export default function HomeScreen() {
         />
       )}
 
-      {!isWeb && !isModalVisible && (
+      {renderAccountAvatarButton()}
+
+      {!isWeb && !anyModalVisible && (
         <Animated.View
           pointerEvents={sheetState === 'expanded' ? 'none' : 'box-none'}
           style={[
@@ -1310,7 +1438,21 @@ export default function HomeScreen() {
       <AddReportModal
         visible={isModalVisible}
         onClose={handleCloseModal}
+        registeredNik={authNik}
+        reporterName={authReporterName}
         onSubmit={handleAddReport}
+      />
+
+      <AuthModal
+        visible={isAuthModalVisible}
+        reasonMessage={authReasonMessage}
+        onClose={handleCloseAuthModal}
+        onAuthSuccess={handleAuthSuccess}
+      />
+
+      <AccountModal
+        visible={isAccountModalVisible}
+        onClose={handleCloseAccountModal}
       />
     </SafeAreaView>
   );
@@ -1349,6 +1491,55 @@ const styles = StyleSheet.create({
   },
   statusBarScrimLight: {
     backgroundColor: 'rgba(246, 248, 247, 0.72)',
+  },
+  avatarFloatingButton: {
+    position: 'absolute',
+    zIndex: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1.5,
+    borderColor: '#DCE5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    elevation: 5,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+  },
+  avatarFloatingButtonActive: {
+    backgroundColor: '#EFF4F2',
+    borderColor: '#2F6F5E',
+  },
+  avatarFloatingImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarFloatingInitials: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2F6F5E',
+  },
+  guestIconWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  guestIconHead: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#2F6F5E',
+  },
+  guestIconBody: {
+    width: 18,
+    height: 8,
+    borderTopLeftRadius: 9,
+    borderTopRightRadius: 9,
+    backgroundColor: '#2F6F5E',
   },
   mapControlsBar: {
     position: 'absolute',
