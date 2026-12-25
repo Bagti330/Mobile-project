@@ -24,12 +24,12 @@ const NativeMarker: ComponentType<NativeMarkerProps> | null =
 
 const getMarkerColor = (severity: SeverityLevel): string => {
   if (severity === 'Tinggi') {
-    return '#DC2626';
+    return '#C94A4A';
   }
   if (severity === 'Sedang') {
-    return '#D97706';
+    return '#C9822B';
   }
-  return '#059669';
+  return '#3B7A66';
 };
 
 const CustomMarkerComponent = ({ report, onSelect }: CustomMarkerProps) => {

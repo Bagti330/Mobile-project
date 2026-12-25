@@ -116,6 +116,13 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
+jest.mock('expo-linear-gradient', () => {
+  const reactNative = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    LinearGradient: reactNative.View,
+  };
+});
+
 jest.mock('@/services/supabaseClient', () => ({
   getSupabaseClient: jest.fn(() => null),
 }));

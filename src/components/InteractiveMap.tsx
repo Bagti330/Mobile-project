@@ -273,8 +273,8 @@ export function InteractiveMap({
           <Circle
             center={currentLocation}
             radius={25}
-            strokeColor="rgba(4, 120, 87, 0.85)"
-            fillColor="rgba(16, 185, 129, 0.2)"
+            strokeColor="rgba(47, 111, 94, 0.8)"
+            fillColor="rgba(47, 111, 94, 0.16)"
           />
         )}
 
@@ -415,7 +415,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     overflow: 'hidden',
-    backgroundColor: '#e2e8f0',
+    backgroundColor: '#F6F8F7',
   },
   map: {
     flex: 1,
@@ -433,17 +433,17 @@ const styles = StyleSheet.create({
   controlButton: {
     width: 40,
     height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.97)',
-    borderWidth: 1.5,
-    borderColor: '#047857',
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 4,
-    shadowColor: '#064E3B',
+    shadowColor: '#1E2925',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
   },
   controlButtonCompact: {
     width: 36,
@@ -452,39 +452,39 @@ const styles = StyleSheet.create({
   controlButtonText: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#047857',
+    color: '#235347',
   },
   recenterButton: {
     height: 40,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.97)',
-    borderWidth: 1.5,
-    borderColor: '#047857',
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 4,
-    shadowColor: '#064E3B',
+    shadowColor: '#1E2925',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
   },
   layerToggleButton: {
     height: 40,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.97)',
-    borderWidth: 1.5,
-    borderColor: '#047857',
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
     elevation: 4,
-    shadowColor: '#064E3B',
+    shadowColor: '#1E2925',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
   },
   layerIndicatorDot: {
     width: 8,
@@ -492,15 +492,15 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   layerIndicatorSatellite: {
-    backgroundColor: '#10B981',
+    backgroundColor: '#2F6F5E',
   },
   layerIndicatorStandard: {
-    backgroundColor: '#047857',
+    backgroundColor: '#85948E',
   },
   layerToggleButtonText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#047857',
+    color: '#235347',
   },
   recenterButtonCompact: {
     height: 36,
@@ -509,7 +509,7 @@ const styles = StyleSheet.create({
   recenterButtonText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#047857',
+    color: '#235347',
   },
   calloutContainer: {
     padding: 8,
@@ -518,22 +518,22 @@ const styles = StyleSheet.create({
   calloutTitle: {
     fontWeight: '700',
     fontSize: 14,
-    color: '#0F172A',
+    color: '#1E2925',
     marginBottom: 2,
   },
   calloutCoord: {
     fontSize: 12,
-    color: '#475569',
+    color: '#64746F',
   },
   calloutDistance: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#047857',
+    color: '#2F6F5E',
     marginTop: 2,
   },
   calloutTime: {
     fontSize: 10,
-    color: '#9CA3AF',
+    color: '#85948E',
     marginTop: 4,
   },
 });

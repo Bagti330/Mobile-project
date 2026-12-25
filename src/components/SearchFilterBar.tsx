@@ -32,7 +32,7 @@ const CATEGORIES: readonly CategoryOption[] = [
   'Fasilitas Publik',
 ];
 
-const PLACEHOLDER_COLOR = '#64748B';
+const PLACEHOLDER_COLOR = '#85948E';
 const CLEAR_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
 
@@ -160,45 +160,45 @@ SearchFilterBar.displayName = 'SearchFilterBar';
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 10,
+    marginTop: 8,
     gap: 8,
   },
   containerHorizontal: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
     paddingHorizontal: 12,
-    height: 40,
+    height: 38,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#DCE5E1',
   },
   searchBoxHorizontal: {
     flex: 1,
-    minWidth: 220,
-    maxWidth: 380,
+    minWidth: 200,
+    maxWidth: 360,
   },
   searchBoxFocused: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#10B981',
+    borderColor: '#2F6F5E',
   },
   input: {
     flex: 1,
     fontSize: 13,
-    color: '#0F172A',
+    color: '#1E2925',
     paddingVertical: 0,
   },
   clearBtn: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#EFF4F2',
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 6,
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   clearText: {
     fontSize: 14,
     lineHeight: 16,
-    color: '#334155',
+    color: '#64746F',
     fontWeight: '700',
   },
   filterScrollHorizontal: {
@@ -221,20 +221,20 @@ const styles = StyleSheet.create({
   },
   chip: {
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
-    backgroundColor: '#ECFDF5',
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#EFF4F2',
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: '#DCE5E1',
   },
   chipActive: {
-    backgroundColor: '#047857',
-    borderColor: '#047857',
+    backgroundColor: '#2F6F5E',
+    borderColor: '#2F6F5E',
   },
   chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#065F46',
+    color: '#235347',
   },
   chipTextActive: {
     color: '#FFFFFF',

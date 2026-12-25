@@ -135,18 +135,18 @@ ReportCardSkeleton.displayName = 'ReportCardSkeleton';
 
 const styles = StyleSheet.create({
   skeletonBase: {
-    backgroundColor: '#cbd5e1',
+    backgroundColor: '#E1E9E5',
   },
   headerCard: {
-    backgroundColor: '#ffffff',
-    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 14,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#DCE5E1',
     minHeight: 138,
     elevation: 3,
-    shadowColor: '#0f172a',
+    shadowColor: '#1E2925',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -173,13 +173,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   reportCard: {
-    backgroundColor: '#f8fafc',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    minHeight: 62,
+    borderColor: '#E6ECE9',
+    minHeight: 92,
     justifyContent: 'center',
   },
   reportCardHeader: {
@@ -192,6 +192,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   metaGap: {
-    marginTop: 6,
+    marginTop: 8,
   },
 });
