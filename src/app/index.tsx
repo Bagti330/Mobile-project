@@ -3,8 +3,10 @@ import React, {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
   type ComponentType,
   type ReactNode,
+  type Ref,
 } from 'react';
 import {
   StyleSheet,
@@ -20,6 +22,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
@@ -62,23 +65,40 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+type NativeMapLayerType = 'hybrid' | 'standard';
+
+type NativeMapViewMapType = 'hybrid' | 'hybridFlyover' | 'standard';
+
+interface NativeMapRegion {
+  latitude: number;
+  longitude: number;
+  latitudeDelta: number;
+  longitudeDelta: number;
+}
+
+interface NativeMapHandle {
+  animateToRegion: (region: NativeMapRegion, duration?: number) => void;
+}
+
 interface NativeMapViewProps {
+  ref?: Ref<NativeMapHandle>;
   provider?: string;
   style?: StyleProp<ViewStyle>;
+  mapType?: NativeMapViewMapType;
   mapPadding?: {
     top: number;
     right: number;
     bottom: number;
     left: number;
   };
-  region: {
-    latitude: number;
-    longitude: number;
-    latitudeDelta: number;
-    longitudeDelta: number;
-  };
+  initialRegion?: NativeMapRegion;
+  showsBuildings?: boolean;
+  showsPointsOfInterests?: boolean;
   showsUserLocation?: boolean;
   showsMyLocationButton?: boolean;
+  showsCompass?: boolean;
+  showsScale?: boolean;
+  onMapReady?: () => void;
   onPress?: () => void;
   children?: ReactNode;
 }
@@ -198,6 +218,11 @@ export default function HomeScreen() {
 
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(true);
   const [isListExpanded, setIsListExpanded] = useState(true);
+  const [mapType, setMapType] = useState<NativeMapLayerType>('hybrid');
+
+  const nativeMapRef = useRef<NativeMapHandle | null>(null);
+  const isNativeMapReadyRef = useRef(false);
+  const hasCenteredOnUserRef = useRef(false);
 
   const fabScale = useSharedValue(1);
 
@@ -249,6 +274,22 @@ export default function HomeScreen() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setIsListExpanded((prev) => !prev);
   }, []);
+
+  const handleToggleMapType = useCallback(() => {
+    setMapType((prev) => (prev === 'hybrid' ? 'standard' : 'hybrid'));
+  }, []);
+
+  const resolvedNativeMapType = useMemo<NativeMapViewMapType>(() => {
+    if (mapType === 'hybrid') {
+      return Platform.OS === 'ios' ? 'hybridFlyover' : 'hybrid';
+    }
+    return 'standard';
+  }, [mapType]);
+
+  const mapLayerA11yState = useMemo(
+    () => ({ selected: mapType === 'hybrid' }),
+    [mapType]
+  );
 
   const {
     results: searchedReports,
@@ -334,6 +375,73 @@ export default function HomeScreen() {
     }),
     [currentLat, currentLon]
   );
+
+  const nativeInitialRegionRef = useRef<NativeMapRegion>({
+    latitude: currentLat,
+    longitude: currentLon,
+    latitudeDelta: 0.015,
+    longitudeDelta: 0.015,
+  });
+
+  const animateNativeMapTo = useCallback(
+    (latitude: number, longitude: number, duration = 600) => {
+      const activeMap = nativeMapRef.current;
+      if (
+        !activeMap ||
+        !isNativeMapReadyRef.current ||
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude)
+      ) {
+        return;
+      }
+
+      try {
+        activeMap.animateToRegion(
+          {
+            latitude,
+            longitude,
+            latitudeDelta: 0.015,
+            longitudeDelta: 0.015,
+          },
+          duration
+        );
+      } catch (error: unknown) {
+        console.error('Gagal menggerakkan kamera peta native:', error);
+      }
+    },
+    []
+  );
+
+  const handleNativeMapReady = useCallback(() => {
+    isNativeMapReadyRef.current = true;
+    if (location && !hasCenteredOnUserRef.current) {
+      hasCenteredOnUserRef.current = true;
+      animateNativeMapTo(
+        location.coords.latitude,
+        location.coords.longitude,
+        500
+      );
+    }
+  }, [animateNativeMapTo, location]);
+
+  useEffect(() => {
+    if (isWeb || !location || hasCenteredOnUserRef.current) {
+      return;
+    }
+    if (!isNativeMapReadyRef.current) {
+      return;
+    }
+    hasCenteredOnUserRef.current = true;
+    animateNativeMapTo(
+      location.coords.latitude,
+      location.coords.longitude,
+      600
+    );
+  }, [animateNativeMapTo, location]);
+
+  const handleRecenterNativeMap = useCallback(() => {
+    animateNativeMapTo(currentLat, currentLon, 450);
+  }, [animateNativeMapTo, currentLat, currentLon]);
 
   const isStreamConnecting = streamStatus === 'connecting';
   const isDataBusy =
@@ -442,19 +550,12 @@ export default function HomeScreen() {
     ]
   );
 
-  const nativeMapStyle = useMemo<ViewStyle>(
-    () => ({ width, height }),
-    [height, width]
-  );
-
-  const nativeMapRegion = useMemo(
+  const nativeControlsPositionStyle = useMemo<ViewStyle>(
     () => ({
-      latitude: currentLat,
-      longitude: currentLon,
-      latitudeDelta: 0.01,
-      longitudeDelta: 0.01,
+      bottom: Math.max(insets.bottom + (isLandscape ? 14 : 20), isLandscape ? 18 : 30),
+      left: horizontalLeftOffset,
     }),
-    [currentLat, currentLon]
+    [horizontalLeftOffset, insets.bottom, isLandscape]
   );
 
   const nativeOverlayPositionStyle = useMemo<ViewStyle>(
@@ -462,7 +563,7 @@ export default function HomeScreen() {
       left: horizontalLeftOffset,
       right: isLandscape ? undefined : horizontalRightOffset,
       width: isLandscape ? Math.min(width * 0.48, 380) : undefined,
-      bottom: Math.max(insets.bottom + (isLandscape ? 70 : 84), 84),
+      bottom: Math.max(insets.bottom + (isLandscape ? 70 : 88), isLandscape ? 74 : 92),
     }),
     [
       horizontalLeftOffset,
@@ -521,9 +622,15 @@ export default function HomeScreen() {
     [isListExpanded]
   );
 
+  const isNarrowPortrait = !isWeb && !isLandscape && width < 390;
+
   const fabButtonStyle = useMemo(
-    () => [styles.fabButton, isCompactLandscape && styles.fabButtonCompact],
-    [isCompactLandscape]
+    () => [
+      styles.fabButton,
+      isCompactLandscape && styles.fabButtonCompact,
+      isNarrowPortrait && styles.fabButtonNarrow,
+    ],
+    [isCompactLandscape, isNarrowPortrait]
   );
 
   const renderAnimatedFab = () => {
@@ -555,6 +662,7 @@ export default function HomeScreen() {
   if (!isHydrated || (isWeb && !isMounted)) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <StatusBar style="dark" />
         <View style={styles.skeletonScreen}>
           <MapHeaderSkeleton />
           <View
@@ -575,6 +683,7 @@ export default function HomeScreen() {
   if (isWeb) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <StatusBar style="dark" />
         <View style={styles.webTopBarWrapper}>
           <View style={webHeaderCardStyle}>
             <View style={styles.headerTopRow}>
@@ -726,9 +835,31 @@ export default function HomeScreen() {
   }
 
   const NativeMapView = nativeMapsModule?.default;
+  const nativeStatusBarStyle = mapType === 'hybrid' ? 'light' : 'dark';
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+    <SafeAreaView
+      style={[
+        styles.container,
+        mapType === 'hybrid' && styles.nativeHybridContainer,
+      ]}
+      edges={[]}
+    >
+      <StatusBar style={nativeStatusBarStyle} animated />
+
+      {insets.top > 0 && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.statusBarScrim,
+            mapType === 'hybrid'
+              ? styles.statusBarScrimDark
+              : styles.statusBarScrimLight,
+            { height: insets.top },
+          ]}
+        />
+      )}
+
       <View style={[styles.headerContainer, nativeHeaderStyle]}>
         <View style={styles.headerTopRow}>
           <View style={styles.headerTitleGroup}>
@@ -771,12 +902,19 @@ export default function HomeScreen() {
 
       {NativeMapView ? (
         <NativeMapView
+          ref={nativeMapRef}
           provider={nativeMapsModule?.PROVIDER_DEFAULT}
-          style={nativeMapStyle}
+          style={styles.nativeMapFill}
+          mapType={resolvedNativeMapType}
           mapPadding={nativeMapPadding}
-          region={nativeMapRegion}
+          initialRegion={nativeInitialRegionRef.current}
+          showsBuildings={true}
+          showsPointsOfInterests={true}
           showsUserLocation={true}
-          showsMyLocationButton={true}
+          showsMyLocationButton={false}
+          showsCompass={true}
+          showsScale={true}
+          onMapReady={handleNativeMapReady}
           onPress={handleCloseDetail}
         >
           {filteredReports.map((report) => (
@@ -793,6 +931,53 @@ export default function HomeScreen() {
           <Text style={styles.emptySearchSub}>
             Modul peta perangkat tidak dapat dimuat saat ini.
           </Text>
+        </View>
+      )}
+
+      {!selectedReport && (
+        <View style={[styles.nativeMapControls, nativeControlsPositionStyle]}>
+          <TouchableOpacity
+            style={[
+              styles.mapLayerToggleButton,
+              isCompactLandscape && styles.mapControlButtonCompact,
+            ]}
+            onPress={handleToggleMapType}
+            activeOpacity={0.85}
+            hitSlop={DEFAULT_HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel={
+              mapType === 'hybrid'
+                ? 'Mode peta Satelit aktif, ketuk untuk beralih ke Peta standar'
+                : 'Mode peta standar aktif, ketuk untuk beralih ke Satelit'
+            }
+            accessibilityState={mapLayerA11yState}
+          >
+            <View
+              style={[
+                styles.mapLayerIndicator,
+                mapType === 'hybrid'
+                  ? styles.mapLayerIndicatorSatellite
+                  : styles.mapLayerIndicatorStandard,
+              ]}
+            />
+            <Text style={styles.mapLayerToggleText}>
+              {mapType === 'hybrid' ? 'Satelit' : 'Peta'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.recenterMapButton,
+              isCompactLandscape && styles.mapControlButtonCompact,
+            ]}
+            onPress={handleRecenterNativeMap}
+            activeOpacity={0.85}
+            hitSlop={DEFAULT_HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel="Pusatkan peta ke lokasi saya saat ini"
+          >
+            <Text style={styles.recenterMapButtonText}>Lokasi</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -843,6 +1028,27 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
+  },
+  nativeHybridContainer: {
+    backgroundColor: '#0f172a',
+  },
+  nativeMapFill: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  statusBarScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 9,
+  },
+  statusBarScrimDark: {
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+  },
+  statusBarScrimLight: {
+    backgroundColor: 'rgba(248, 250, 252, 0.72)',
   },
   skeletonScreen: {
     flex: 1,
@@ -934,15 +1140,15 @@ const styles = StyleSheet.create({
   headerContainer: {
     position: 'absolute',
     zIndex: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    elevation: 4,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
+    borderColor: 'rgba(226, 232, 240, 0.95)',
+    elevation: 8,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -1127,6 +1333,70 @@ const styles = StyleSheet.create({
   bgRed: { backgroundColor: '#ef4444' },
   bgOrange: { backgroundColor: '#f59e0b' },
   bgGreen: { backgroundColor: '#10b981' },
+  nativeMapControls: {
+    position: 'absolute',
+    zIndex: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mapLayerToggleButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(203, 213, 225, 0.95)',
+    elevation: 6,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.26,
+    shadowRadius: 6,
+  },
+  mapLayerIndicator: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  mapLayerIndicatorSatellite: {
+    backgroundColor: '#0284c7',
+  },
+  mapLayerIndicatorStandard: {
+    backgroundColor: '#10b981',
+  },
+  mapLayerToggleText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  recenterMapButton: {
+    height: 44,
+    paddingHorizontal: 13,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1.5,
+    borderColor: '#bae6fd',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.24,
+    shadowRadius: 6,
+  },
+  recenterMapButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0369a1',
+  },
+  mapControlButtonCompact: {
+    height: 38,
+    paddingHorizontal: 11,
+  },
   fabContainer: {
     position: 'absolute',
     zIndex: 20,
@@ -1147,6 +1417,10 @@ const styles = StyleSheet.create({
   fabButtonCompact: {
     paddingVertical: 10,
     paddingHorizontal: 16,
+  },
+  fabButtonNarrow: {
+    paddingVertical: 11,
+    paddingHorizontal: 15,
   },
   fabIcon: {
     color: '#ffffff',

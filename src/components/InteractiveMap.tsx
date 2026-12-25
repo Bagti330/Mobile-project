@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   StyleSheet,
   View,
   Text,
@@ -13,11 +14,14 @@ import MapView, {
   Callout,
   Region,
   MapPressEvent,
+  type MapType,
 } from 'react-native-maps';
 import { useMapStore, type Coordinate, type MarkerData } from '@/store/useMapStore';
 import { calculateDistanceInKm } from '@/utils/haversine';
 import { CustomMarker } from '@/components/CustomMarker';
 import type { ReportItem } from '@/types/report';
+
+export type NativeMapLayerType = 'hybrid' | 'standard';
 
 export interface InteractiveMapProps {
   onMarkerPress?: (marker: MarkerData) => void;
@@ -25,13 +29,15 @@ export interface InteractiveMapProps {
   reports?: ReportItem[];
   onSelectReport?: (report: ReportItem) => void;
   onMapBackgroundPress?: () => void;
+  mapType?: NativeMapLayerType;
+  onMapTypeChange?: (nextType: NativeMapLayerType) => void;
 }
 
 const DEFAULT_REGION: Region = {
   latitude: -7.96662,
   longitude: 112.63263,
-  latitudeDelta: 0.05,
-  longitudeDelta: 0.05,
+  latitudeDelta: 0.015,
+  longitudeDelta: 0.015,
 };
 
 const CONTROL_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -70,11 +76,37 @@ export function InteractiveMap({
   reports = [],
   onSelectReport,
   onMapBackgroundPress,
+  mapType,
+  onMapTypeChange,
 }: InteractiveMapProps) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isLandscape = width > height;
   const isCompactLandscape = isLandscape && height < 520;
+
+  const [internalMapType, setInternalMapType] = useState<NativeMapLayerType>('hybrid');
+  const activeMapType = mapType ?? internalMapType;
+
+  const resolvedMapType = useMemo<MapType>(() => {
+    if (activeMapType === 'hybrid') {
+      return Platform.OS === 'ios' ? 'hybridFlyover' : 'hybrid';
+    }
+    return 'standard';
+  }, [activeMapType]);
+
+  const handleToggleMapType = useCallback(() => {
+    const nextType: NativeMapLayerType =
+      activeMapType === 'hybrid' ? 'standard' : 'hybrid';
+    if (mapType === undefined) {
+      setInternalMapType(nextType);
+    }
+    onMapTypeChange?.(nextType);
+  }, [activeMapType, mapType, onMapTypeChange]);
+
+  const mapLayerA11yState = useMemo(
+    () => ({ selected: activeMapType === 'hybrid' }),
+    [activeMapType]
+  );
 
   const mapRef = useRef<MapView | null>(null);
   const isMapReadyRef = useRef<boolean>(false);
@@ -90,8 +122,8 @@ export function InteractiveMap({
         ? {
             latitude: currentLocation.latitude,
             longitude: currentLocation.longitude,
-            latitudeDelta: 0.02,
-            longitudeDelta: 0.02,
+            latitudeDelta: 0.015,
+            longitudeDelta: 0.015,
           }
         : DEFAULT_REGION,
     [currentLocation]
@@ -218,10 +250,15 @@ export function InteractiveMap({
       <MapView
         ref={mapRef}
         style={[styles.map, { width, height }]}
+        mapType={resolvedMapType}
         initialRegion={initialRegion}
         mapPadding={mapPadding}
+        showsBuildings={true}
+        showsPointsOfInterests={true}
         showsUserLocation={true}
         showsMyLocationButton={false}
+        showsCompass={true}
+        showsScale={true}
         onMapReady={() => {
           isMapReadyRef.current = true;
         }}
@@ -327,6 +364,35 @@ export function InteractiveMap({
 
         <TouchableOpacity
           style={[
+            styles.layerToggleButton,
+            isCompactLandscape && styles.recenterButtonCompact,
+          ]}
+          onPress={handleToggleMapType}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={
+            activeMapType === 'hybrid'
+              ? 'Mode peta Satelit aktif, ketuk untuk beralih ke Peta standar'
+              : 'Mode peta standar aktif, ketuk untuk beralih ke Satelit'
+          }
+          accessibilityState={mapLayerA11yState}
+          hitSlop={CONTROL_HIT_SLOP}
+        >
+          <View
+            style={[
+              styles.layerIndicatorDot,
+              activeMapType === 'hybrid'
+                ? styles.layerIndicatorSatellite
+                : styles.layerIndicatorStandard,
+            ]}
+          />
+          <Text style={styles.layerToggleButtonText}>
+            {activeMapType === 'hybrid' ? 'Satelit' : 'Peta'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
             styles.recenterButton,
             isCompactLandscape && styles.recenterButtonCompact,
           ]}
@@ -402,6 +468,39 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.16,
     shadowRadius: 4,
+  },
+  layerToggleButton: {
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    elevation: 4,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+  },
+  layerIndicatorDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  layerIndicatorSatellite: {
+    backgroundColor: '#0284c7',
+  },
+  layerIndicatorStandard: {
+    backgroundColor: '#10b981',
+  },
+  layerToggleButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0f172a',
   },
   recenterButtonCompact: {
     height: 36,

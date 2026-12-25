@@ -52,8 +52,10 @@ const CustomMarkerComponent = ({ report, onSelect }: CustomMarkerProps) => {
       onPress={handlePress}
       tracksViewChanges={false}
     >
-      <View style={badgeStyle}>
-        <Text style={styles.badgeText}>!</Text>
+      <View style={styles.markerWrapper}>
+        <View style={badgeStyle}>
+          <Text style={styles.badgeText}>!</Text>
+        </View>
       </View>
     </NativeMarker>
   );
@@ -73,19 +75,31 @@ export const CustomMarker = React.memo(
 CustomMarker.displayName = 'CustomMarker';
 
 const styles = StyleSheet.create({
-  badge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  markerWrapper: {
+    padding: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
+  },
+  badge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 3,
     borderColor: '#ffffff',
-    elevation: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.45,
+    shadowRadius: 4,
+    elevation: 6,
   },
   badgeText: {
     color: '#ffffff',
-    fontWeight: 'bold',
-    fontSize: 14,
+    fontWeight: '800',
+    fontSize: 15,
+    textShadowColor: 'rgba(0, 0, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
 });
