@@ -23,7 +23,8 @@ const DEFAULT_COORDINATE: Coordinate = {
 type IncomingMapMessage =
   | { type: 'MAP_READY' }
   | { type: 'SELECT_MARKER'; id: string }
-  | { type: 'MAP_CLICK'; latitude: number; longitude: number };
+  | { type: 'MAP_CLICK'; latitude: number; longitude: number }
+  | { type: 'MAP_CENTER_CHANGED'; latitude: number; longitude: number };
 
 export interface WebMapViewProps {
   reports: ReportItem[];
@@ -31,9 +32,12 @@ export interface WebMapViewProps {
   userLocation: Coordinate | null;
   onSelectReport: (report: ReportItem) => void;
   onClearSelection?: () => void;
+  onCenterChange?: (coordinate: Coordinate) => void;
+  isPickingLocation?: boolean;
   showOverlayPanel?: boolean;
   mapType?: WebMapLayerType;
   recenterNonce?: number;
+  recenterCoordinate?: Coordinate | null;
 }
 
 const extractWebMapErrorMessage = (error: unknown, fallback: string): string => {
@@ -82,6 +86,20 @@ const parseIncomingMapMessage = (rawData: unknown): IncomingMapMessage | null =>
       };
     }
 
+    if (
+      parsed.type === 'MAP_CENTER_CHANGED' &&
+      typeof parsed.latitude === 'number' &&
+      Number.isFinite(parsed.latitude) &&
+      typeof parsed.longitude === 'number' &&
+      Number.isFinite(parsed.longitude)
+    ) {
+      return {
+        type: 'MAP_CENTER_CHANGED',
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+      };
+    }
+
     return null;
   } catch (error: unknown) {
     console.error(
@@ -95,11 +113,11 @@ const parseIncomingMapMessage = (rawData: unknown): IncomingMapMessage | null =>
 const getSeverityColor = (severity: SeverityLevel): string => {
   switch (severity) {
     case 'Tinggi':
-      return '#C94A4A';
+      return '#C93B3B';
     case 'Sedang':
-      return '#C9822B';
+      return '#D97706';
     default:
-      return '#3B7A66';
+      return '#2F6F5E';
   }
 };
 
@@ -120,9 +138,12 @@ export const WebMapView = ({
   userLocation,
   onSelectReport,
   onClearSelection,
+  onCenterChange,
+  isPickingLocation = false,
   showOverlayPanel = true,
   mapType = 'hybrid',
   recenterNonce = 0,
+  recenterCoordinate = null,
 }: WebMapViewProps) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const mapReadyRef = useRef<boolean>(false);
@@ -194,8 +215,9 @@ export const WebMapView = ({
         center,
         userLocation: originCoordinate,
         markers,
-        selectedMarkerId: selectedReport ? selectedReport.id : null,
-        shouldFlyToCenter: forceFly || userLocationChanged,
+        selectedMarkerId:
+          !isPickingLocation && selectedReport ? selectedReport.id : null,
+        shouldFlyToCenter: !isPickingLocation && (forceFly || userLocationChanged),
       };
 
       try {
@@ -207,7 +229,7 @@ export const WebMapView = ({
         );
       }
     },
-    [markers, originCoordinate, selectedReport]
+    [isPickingLocation, markers, originCoordinate, selectedReport]
   );
 
   useEffect(() => {
@@ -229,12 +251,14 @@ export const WebMapView = ({
       return;
     }
 
+    const targetCoord = recenterCoordinate ?? originCoordinate;
+
     try {
       targetWindow.postMessage(
         {
           type: 'RECENTER_MAP',
-          latitude: originCoordinate.latitude,
-          longitude: originCoordinate.longitude,
+          latitude: targetCoord.latitude,
+          longitude: targetCoord.longitude,
         },
         '*'
       );
@@ -244,11 +268,13 @@ export const WebMapView = ({
         extractWebMapErrorMessage(error, 'Pemusatan peta web gagal.')
       );
     }
-  }, [originCoordinate.latitude, originCoordinate.longitude, recenterNonce]);
+  }, [originCoordinate, recenterCoordinate, recenterNonce]);
 
   const reportsRef = useRef<ReportItem[]>(reports);
   const onSelectReportRef = useRef(onSelectReport);
   const onClearSelectionRef = useRef(onClearSelection);
+  const onCenterChangeRef = useRef(onCenterChange);
+  const isPickingLocationRef = useRef(isPickingLocation);
   const mapTypeRef = useRef<WebMapLayerType>(mapType);
   const syncMapToIframeRef = useRef(syncMapToIframe);
   const postMapTypeToIframeRef = useRef(postMapTypeToIframe);
@@ -256,6 +282,8 @@ export const WebMapView = ({
   reportsRef.current = reports;
   onSelectReportRef.current = onSelectReport;
   onClearSelectionRef.current = onClearSelection;
+  onCenterChangeRef.current = onCenterChange;
+  isPickingLocationRef.current = isPickingLocation;
   mapTypeRef.current = mapType;
   syncMapToIframeRef.current = syncMapToIframe;
   postMapTypeToIframeRef.current = postMapTypeToIframe;
@@ -284,7 +312,18 @@ export const WebMapView = ({
         return;
       }
 
+      if (data.type === 'MAP_CENTER_CHANGED') {
+        onCenterChangeRef.current?.({
+          latitude: data.latitude,
+          longitude: data.longitude,
+        });
+        return;
+      }
+
       if (data.type === 'SELECT_MARKER') {
+        if (isPickingLocationRef.current) {
+          return;
+        }
         const matched = reportsRef.current.find((item) => item.id === data.id);
         if (matched) {
           onSelectReportRef.current(matched);
@@ -293,6 +332,9 @@ export const WebMapView = ({
       }
 
       if (data.type === 'MAP_CLICK') {
+        if (isPickingLocationRef.current) {
+          return;
+        }
         onClearSelectionRef.current?.();
       }
     };

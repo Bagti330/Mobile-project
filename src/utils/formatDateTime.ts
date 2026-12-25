@@ -90,6 +90,25 @@ export const formatFullIndonesianDateTime = (input: Date | string): string => {
   return `${dayName}, ${dayNumber} ${monthName} ${year} • ${hours}.${minutes}${timeZone}`;
 };
 
+export const formatReportIndonesianDateTime = (input: Date | string): string => {
+  const date = parseValidDate(input);
+  if (!date) {
+    return typeof input === 'string' && input.trim().length > 0
+      ? input.trim()
+      : 'Baru saja';
+  }
+
+  const dayName = INDONESIAN_DAYS[date.getDay()];
+  const dayNumber = date.getDate();
+  const monthShort = INDONESIAN_MONTHS_SHORT[date.getMonth()];
+  const year = date.getFullYear();
+  const hours = padTwoDigits(date.getHours());
+  const minutes = padTwoDigits(date.getMinutes());
+  const timeZone = getIndonesianTimeZoneLabel(date);
+
+  return `${dayName}, ${dayNumber} ${monthShort} ${year} • ${hours}.${minutes}${timeZone}`;
+};
+
 export const formatCompactIndonesianDateTime = (input: Date | string): string => {
   const date = parseValidDate(input);
   if (!date) {

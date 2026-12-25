@@ -1,5 +1,12 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, type ViewStyle } from 'react-native';
+import {
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReportItem, SeverityLevel } from '../types/report';
 import { calculateDistanceInKm } from '../utils/haversine';
@@ -16,14 +23,28 @@ interface ReportDetailCardProps {
 
 const CLOSE_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 10 };
 
-const getSeverityBadgeStyle = (severity: SeverityLevel): ViewStyle => {
+const getSeverityBadgeTheme = (
+  severity: SeverityLevel
+): { container: ViewStyle; dot: ViewStyle; text: TextStyle } => {
   if (severity === 'Tinggi') {
-    return styles.severityHigh;
+    return {
+      container: styles.severityHigh,
+      dot: styles.severityDotHigh,
+      text: styles.severityTextHigh,
+    };
   }
   if (severity === 'Sedang') {
-    return styles.severityMedium;
+    return {
+      container: styles.severityMedium,
+      dot: styles.severityDotMedium,
+      text: styles.severityTextMedium,
+    };
   }
-  return styles.severityLow;
+  return {
+    container: styles.severityLow,
+    dot: styles.severityDotLow,
+    text: styles.severityTextLow,
+  };
 };
 
 const formatDistanceLabel = (distanceKm: number): string => {
@@ -76,6 +97,8 @@ export const ReportDetailCard = React.memo(
       return null;
     }
 
+    const severityTheme = getSeverityBadgeTheme(report.severity);
+
     return (
       <View style={[styles.card, cardPositionStyle]}>
         <View style={styles.header}>
@@ -84,8 +107,11 @@ export const ReportDetailCard = React.memo(
               <Text style={styles.categoryText}>{report.category}</Text>
             </View>
 
-            <View style={[styles.severityBadge, getSeverityBadgeStyle(report.severity)]}>
-              <Text style={styles.severityText}>{report.severity}</Text>
+            <View style={[styles.severityBadge, severityTheme.container]}>
+              <View style={[styles.severityDot, severityTheme.dot]} />
+              <Text style={[styles.severityText, severityTheme.text]}>
+                {report.severity}
+              </Text>
             </View>
 
             {distanceLabel && (
@@ -162,21 +188,50 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   severityBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
+    borderWidth: 1,
+  },
+  severityDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   severityHigh: {
-    backgroundColor: '#C94A4A',
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FCA5A5',
+  },
+  severityDotHigh: {
+    backgroundColor: '#DC2626',
+  },
+  severityTextHigh: {
+    color: '#B91C1C',
   },
   severityMedium: {
-    backgroundColor: '#C9822B',
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FCD34D',
+  },
+  severityDotMedium: {
+    backgroundColor: '#D97706',
+  },
+  severityTextMedium: {
+    color: '#B45309',
   },
   severityLow: {
-    backgroundColor: '#3B7A66',
+    backgroundColor: '#E6F2EE',
+    borderColor: '#A7C9BE',
+  },
+  severityDotLow: {
+    backgroundColor: '#2F6F5E',
+  },
+  severityTextLow: {
+    color: '#235347',
   },
   severityText: {
-    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '700',
   },

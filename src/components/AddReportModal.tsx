@@ -33,13 +33,20 @@ import {
 } from '../types/report';
 import { useAuthStore } from '../store/useAuthStore';
 import { maskNik } from '../services/authService';
-import { formatFullIndonesianDateTime } from '../utils/formatDateTime';
+import { formatReportIndonesianDateTime } from '../utils/formatDateTime';
+
+interface SelectedCoordinate {
+  latitude: number;
+  longitude: number;
+}
 
 interface AddReportModalProps {
   visible: boolean;
   onClose: () => void;
   registeredNik?: string | null;
   reporterName?: string | null;
+  selectedCoordinate?: SelectedCoordinate | null;
+  onChangeLocation?: () => void;
   onSubmit: (
     title: string,
     category: ReportCategory,
@@ -82,28 +89,31 @@ const BUTTON_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
 const getSeveritySegmentStyles = (
   severity: SeverityLevel,
   isSelected: boolean
-): { container: ViewStyle; text: TextStyle } => {
+): { container: ViewStyle; dot: ViewStyle; text: TextStyle } => {
   if (severity === 'Tinggi') {
     return {
       container: isSelected
         ? styles.severityHighActive
-        : styles.severityHighInactive,
-      text: isSelected ? styles.textWhite : styles.severityHighText,
+        : styles.severityInactiveSurface,
+      dot: isSelected ? styles.severityDotActive : styles.severityDotHigh,
+      text: isSelected ? styles.textWhite : styles.severityInactiveText,
     };
   }
   if (severity === 'Sedang') {
     return {
       container: isSelected
         ? styles.severityMediumActive
-        : styles.severityMediumInactive,
-      text: isSelected ? styles.textWhite : styles.severityMediumText,
+        : styles.severityInactiveSurface,
+      dot: isSelected ? styles.severityDotActive : styles.severityDotMedium,
+      text: isSelected ? styles.textWhite : styles.severityInactiveText,
     };
   }
   return {
     container: isSelected
       ? styles.severityLowActive
-      : styles.severityLowInactive,
-    text: isSelected ? styles.textWhite : styles.severityLowText,
+      : styles.severityInactiveSurface,
+    dot: isSelected ? styles.severityDotActive : styles.severityDotLow,
+    text: isSelected ? styles.textWhite : styles.severityInactiveText,
   };
 };
 
@@ -169,6 +179,11 @@ const SeveritySegment = React.memo(
       [segmentTheme.text]
     );
 
+    const dotStyle = useMemo(
+      () => [styles.severitySegmentDot, segmentTheme.dot],
+      [segmentTheme.dot]
+    );
+
     const accessibilityState = useMemo(
       () => ({ selected: isSelected }),
       [isSelected]
@@ -184,6 +199,7 @@ const SeveritySegment = React.memo(
         accessibilityLabel={`Pilih tingkat bahaya ${value}`}
         accessibilityState={accessibilityState}
       >
+        <View style={dotStyle} />
         <Text style={labelStyle}>{value}</Text>
       </TouchableOpacity>
     );
@@ -231,6 +247,8 @@ export const AddReportModal = React.memo(
     onClose,
     registeredNik,
     reporterName,
+    selectedCoordinate = null,
+    onChangeLocation,
     onSubmit,
   }: AddReportModalProps) => {
     const { width, height } = useWindowDimensions();
@@ -328,9 +346,20 @@ export const AddReportModal = React.memo(
     }));
 
     const formattedCapturedTime = useMemo(
-      () => formatFullIndonesianDateTime(capturedAt),
+      () => formatReportIndonesianDateTime(capturedAt),
       [capturedAt]
     );
+
+    const formattedSelectedCoordinate = useMemo(() => {
+      if (
+        !selectedCoordinate ||
+        !Number.isFinite(selectedCoordinate.latitude) ||
+        !Number.isFinite(selectedCoordinate.longitude)
+      ) {
+        return null;
+      }
+      return `${selectedCoordinate.latitude.toFixed(6)}, ${selectedCoordinate.longitude.toFixed(6)}`;
+    }, [selectedCoordinate]);
 
     const overlayStyle = useMemo(
       () => [styles.modalOverlay, isCenteredDialog && styles.modalOverlayCentered],
@@ -590,7 +619,11 @@ export const AddReportModal = React.memo(
               >
                 <View style={styles.autoTimeTextGroup}>
                   <Text style={styles.autoTimeLabel}>Waktu Laporan</Text>
-                  <Text style={styles.autoTimeValue} numberOfLines={1}>
+                  <Text
+                    style={styles.autoTimeValue}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}
+                  >
                     {formattedCapturedTime}
                   </Text>
                 </View>
@@ -620,6 +653,38 @@ export const AddReportModal = React.memo(
                     </Text>
                   </View>
 
+                  {(formattedSelectedCoordinate || onChangeLocation) && (
+                    <View
+                      style={styles.locationSummaryCard}
+                      accessible={true}
+                      accessibilityLabel={`Lokasi kejadian ${formattedSelectedCoordinate ?? 'menggunakan GPS saat ini'}`}
+                    >
+                      <View style={styles.locationSummaryTextGroup}>
+                        <Text style={styles.locationSummaryLabel}>
+                          Lokasi Kejadian
+                        </Text>
+                        <Text style={styles.locationSummaryCoord}>
+                          {formattedSelectedCoordinate ?? 'Menggunakan lokasi GPS saat ini'}
+                        </Text>
+                      </View>
+
+                      {onChangeLocation && (
+                        <TouchableOpacity
+                          style={styles.changeLocationButton}
+                          onPress={onChangeLocation}
+                          activeOpacity={0.8}
+                          hitSlop={BUTTON_HIT_SLOP}
+                          accessibilityRole="button"
+                          accessibilityLabel="Geser titik lokasi kejadian di peta"
+                        >
+                          <Text style={styles.changeLocationButtonText}>
+                            Geser Titik
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
+
                   <View style={styles.fieldSection}>
                     <Text style={styles.label}>
                       Judul Laporan
@@ -638,43 +703,77 @@ export const AddReportModal = React.memo(
                   </View>
                 </>
               ) : (
-                <View style={isLandscape ? styles.landscapeInputRow : styles.fieldStack}>
-                  <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
-                    <Text style={styles.label}>
-                      NIK Pelapor (Terenkripsi Aman)
-                    </Text>
+                <>
+                  {(formattedSelectedCoordinate || onChangeLocation) && (
+                    <View
+                      style={styles.locationSummaryCard}
+                      accessible={true}
+                      accessibilityLabel={`Lokasi kejadian ${formattedSelectedCoordinate ?? 'menggunakan GPS saat ini'}`}
+                    >
+                      <View style={styles.locationSummaryTextGroup}>
+                        <Text style={styles.locationSummaryLabel}>
+                          Lokasi Kejadian
+                        </Text>
+                        <Text style={styles.locationSummaryCoord}>
+                          {formattedSelectedCoordinate ?? 'Menggunakan lokasi GPS saat ini'}
+                        </Text>
+                      </View>
 
-                    <TextInput
-                      style={nikInputStyle}
-                      placeholder="Masukkan 16 digit NIK Anda"
-                      placeholderTextColor={PLACEHOLDER_COLOR}
-                      keyboardType="numeric"
-                      maxLength={16}
-                      value={nik}
-                      onChangeText={setNik}
-                      onFocus={handleFocusNik}
-                      onBlur={handleBlurField}
-                      accessibilityLabel="Input 16 digit NIK pelapor"
-                    />
+                      {onChangeLocation && (
+                        <TouchableOpacity
+                          style={styles.changeLocationButton}
+                          onPress={onChangeLocation}
+                          activeOpacity={0.8}
+                          hitSlop={BUTTON_HIT_SLOP}
+                          accessibilityRole="button"
+                          accessibilityLabel="Geser titik lokasi kejadian di peta"
+                        >
+                          <Text style={styles.changeLocationButtonText}>
+                            Geser Titik
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
+
+                  <View style={isLandscape ? styles.landscapeInputRow : styles.fieldStack}>
+                    <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
+                      <Text style={styles.label}>
+                        NIK Pelapor (Terenkripsi Aman)
+                      </Text>
+
+                      <TextInput
+                        style={nikInputStyle}
+                        placeholder="Masukkan 16 digit NIK Anda"
+                        placeholderTextColor={PLACEHOLDER_COLOR}
+                        keyboardType="numeric"
+                        maxLength={16}
+                        value={nik}
+                        onChangeText={setNik}
+                        onFocus={handleFocusNik}
+                        onBlur={handleBlurField}
+                        accessibilityLabel="Input 16 digit NIK pelapor"
+                      />
+                    </View>
+
+                    <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
+                      <Text style={styles.label}>
+                        Judul Laporan
+                      </Text>
+
+                      <TextInput
+                        style={titleInputStyle}
+                        placeholder="Contoh: Pohon Tumbang di Jl. Melati"
+                        placeholderTextColor={PLACEHOLDER_COLOR}
+                        value={title}
+                        onChangeText={setTitle}
+                        onFocus={handleFocusTitle}
+                        onBlur={handleBlurField}
+                        accessibilityLabel="Input judul laporan"
+                      />
+                    </View>
                   </View>
-
-                  <View style={isLandscape ? styles.landscapeFieldColumn : styles.fieldSection}>
-                    <Text style={styles.label}>
-                      Judul Laporan
-                    </Text>
-
-                    <TextInput
-                      style={titleInputStyle}
-                      placeholder="Contoh: Pohon Tumbang di Jl. Melati"
-                      placeholderTextColor={PLACEHOLDER_COLOR}
-                      value={title}
-                      onChangeText={setTitle}
-                      onFocus={handleFocusTitle}
-                      onBlur={handleBlurField}
-                      accessibilityLabel="Input judul laporan"
-                    />
-                  </View>
-                </View>
+                </>
               )}
 
               <View style={styles.fieldSection}>
@@ -931,7 +1030,7 @@ const styles = StyleSheet.create({
     color: '#64746F',
   },
   autoTimeValue: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
     color: '#1E2925',
     marginTop: 2,
@@ -979,6 +1078,47 @@ const styles = StyleSheet.create({
   verifiedStatusText: {
     fontSize: 11,
     fontWeight: '600',
+    color: '#2F6F5E',
+  },
+  locationSummaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#F6F8F7',
+    borderColor: '#DCE5E1',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  locationSummaryTextGroup: {
+    flex: 1,
+    minWidth: 0,
+  },
+  locationSummaryLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64746F',
+  },
+  locationSummaryCoord: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#1E2925',
+    marginTop: 2,
+  },
+  changeLocationButton: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#2F6F5E',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    flexShrink: 0,
+  },
+  changeLocationButtonText: {
+    fontSize: 11,
+    fontWeight: '700',
     color: '#2F6F5E',
   },
   fieldStack: {
@@ -1031,7 +1171,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 6,
     borderRadius: 12,
-    backgroundColor: '#F6F8F7',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#DCE5E1',
     justifyContent: 'center',
@@ -1039,7 +1179,7 @@ const styles = StyleSheet.create({
   },
   categoryChipActive: {
     backgroundColor: '#2F6F5E',
-    borderColor: '#2F6F5E',
+    borderColor: '#235347',
   },
   categoryChipText: {
     fontSize: 12,
@@ -1055,48 +1195,55 @@ const styles = StyleSheet.create({
   },
   severitySegment: {
     flex: 1,
+    flexDirection: 'row',
     height: 42,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  severitySegmentDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  severityDotHigh: {
+    backgroundColor: '#C93B3B',
+  },
+  severityDotMedium: {
+    backgroundColor: '#D97706',
+  },
+  severityDotLow: {
+    backgroundColor: '#2F6F5E',
+  },
+  severityDotActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  severityInactiveSurface: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#DCE5E1',
   },
   severitySegmentText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
+  },
+  severityInactiveText: {
+    color: '#1E2925',
+    fontWeight: '600',
   },
   severityHighActive: {
-    backgroundColor: '#C94A4A',
-    borderColor: '#C94A4A',
-  },
-  severityHighInactive: {
-    backgroundColor: '#FDF2F2',
-    borderColor: '#F4D0D0',
-  },
-  severityHighText: {
-    color: '#C94A4A',
+    backgroundColor: '#C93B3B',
+    borderColor: '#B32D2D',
   },
   severityMediumActive: {
-    backgroundColor: '#C9822B',
-    borderColor: '#C9822B',
-  },
-  severityMediumInactive: {
-    backgroundColor: '#FEF8EE',
-    borderColor: '#F4DFC1',
-  },
-  severityMediumText: {
-    color: '#C9822B',
+    backgroundColor: '#D97706',
+    borderColor: '#B45309',
   },
   severityLowActive: {
-    backgroundColor: '#3B7A66',
-    borderColor: '#3B7A66',
-  },
-  severityLowInactive: {
-    backgroundColor: '#EFF6F3',
-    borderColor: '#CFE2DA',
-  },
-  severityLowText: {
-    color: '#3B7A66',
+    backgroundColor: '#2F6F5E',
+    borderColor: '#235347',
   },
   textWhite: {
     color: '#FFFFFF',

@@ -30,6 +30,8 @@ const renderAddReportModal = async (props: {
   onSubmit: jest.Mock;
   registeredNik?: string | null;
   reporterName?: string | null;
+  selectedCoordinate?: { latitude: number; longitude: number } | null;
+  onChangeLocation?: jest.Mock;
 }) => {
   return render(
     <SafeAreaProvider initialMetrics={INITIAL_SAFE_AREA_METRICS}>
@@ -39,6 +41,8 @@ const renderAddReportModal = async (props: {
         onSubmit={props.onSubmit}
         registeredNik={props.registeredNik}
         reporterName={props.reporterName}
+        selectedCoordinate={props.selectedCoordinate}
+        onChangeLocation={props.onChangeLocation}
       />
     </SafeAreaProvider>
   );
@@ -161,7 +165,7 @@ describe('AddReportModal', () => {
       expect(screen.getByText('Waktu Laporan')).toBeTruthy();
       expect(screen.getByText('Otomatis')).toBeTruthy();
       expect(
-        screen.getByText(/Jumat, 25 Desember 2026 • 14\.37/)
+        screen.getByText(/Jumat, 25 Des 2026 • 14\.37/)
       ).toBeTruthy();
 
       expect(screen.queryByPlaceholderText(/tanggal|waktu|jam/i)).toBeNull();
@@ -230,5 +234,74 @@ describe('AddReportModal', () => {
       expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)
     );
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows selected coordinate summary, triggers onChangeLocation, and preserves form inputs across reopen', async () => {
+    const onSubmit = jest.fn();
+    const onClose = jest.fn();
+    const onChangeLocation = jest.fn();
+
+    const { rerender } = await renderAddReportModal({
+      visible: true,
+      onClose,
+      onSubmit,
+      registeredNik: '3573011234567890',
+      reporterName: 'Rina Kusuma',
+      selectedCoordinate: { latitude: -7.64512, longitude: 112.90734 },
+      onChangeLocation,
+    });
+
+    expect(screen.getByText('Lokasi Kejadian')).toBeTruthy();
+    expect(screen.getByText('-7.645120, 112.907340')).toBeTruthy();
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Input judul laporan'),
+      'Jembatan Retak di Perempatan'
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Input deskripsi kejadian laporan'),
+      'Retakan melintang di sisi timur jembatan.'
+    );
+    await fireEvent.press(
+      screen.getByLabelText('Geser titik lokasi kejadian di peta')
+    );
+
+    expect(onChangeLocation).toHaveBeenCalledTimes(1);
+
+    await rerender(
+      <SafeAreaProvider initialMetrics={INITIAL_SAFE_AREA_METRICS}>
+        <AddReportModal
+          visible={false}
+          onClose={onClose}
+          onSubmit={onSubmit}
+          registeredNik="3573011234567890"
+          reporterName="Rina Kusuma"
+          selectedCoordinate={{ latitude: -7.64512, longitude: 112.90734 }}
+          onChangeLocation={onChangeLocation}
+        />
+      </SafeAreaProvider>
+    );
+
+    await rerender(
+      <SafeAreaProvider initialMetrics={INITIAL_SAFE_AREA_METRICS}>
+        <AddReportModal
+          visible={true}
+          onClose={onClose}
+          onSubmit={onSubmit}
+          registeredNik="3573011234567890"
+          reporterName="Rina Kusuma"
+          selectedCoordinate={{ latitude: -7.651234, longitude: 112.912345 }}
+          onChangeLocation={onChangeLocation}
+        />
+      </SafeAreaProvider>
+    );
+
+    expect(screen.getByText('-7.651234, 112.912345')).toBeTruthy();
+    expect(
+      screen.getByLabelText('Input judul laporan').props.value
+    ).toBe('Jembatan Retak di Perempatan');
+    expect(
+      screen.getByLabelText('Input deskripsi kejadian laporan').props.value
+    ).toBe('Retakan melintang di sisi timur jembatan.');
   });
 });

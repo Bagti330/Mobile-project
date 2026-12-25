@@ -106,6 +106,8 @@ interface NativeMapViewProps {
   showsScale?: boolean;
   onMapReady?: () => void;
   onPress?: () => void;
+  onRegionChange?: (region: NativeMapRegion) => void;
+  onRegionChangeComplete?: (region: NativeMapRegion) => void;
   children?: ReactNode;
 }
 
@@ -141,21 +143,24 @@ const nativeMapsModule: NativeMapsModule | null = isWeb
 
 const getSeverityPillTheme = (
   severity: SeverityLevel
-): { container: ViewStyle; text: TextStyle } => {
+): { container: ViewStyle; dot: ViewStyle; text: TextStyle } => {
   if (severity === 'Tinggi') {
     return {
       container: styles.severityPillHigh,
+      dot: styles.severityDotHigh,
       text: styles.severityTextHigh,
     };
   }
   if (severity === 'Sedang') {
     return {
       container: styles.severityPillMedium,
+      dot: styles.severityDotMedium,
       text: styles.severityTextMedium,
     };
   }
   return {
     container: styles.severityPillLow,
+    dot: styles.severityDotLow,
     text: styles.severityTextLow,
   };
 };
@@ -216,6 +221,7 @@ const ReportListItem = React.memo(
         <View style={styles.cardTopRow}>
           <View style={styles.cardBadgeRow}>
             <View style={[styles.severityPill, severityTheme.container]}>
+              <View style={[styles.severityPillDot, severityTheme.dot]} />
               <Text style={[styles.severityPillText, severityTheme.text]}>
                 {item.severity}
               </Text>
@@ -284,6 +290,8 @@ export default function HomeScreen() {
   const { location, errorMsg, isLoadingLocation } = useLocationTracking();
 
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [isPickingLocation, setIsPickingLocation] = useState(false);
+  const [pickedCoordinate, setPickedCoordinate] = useState<UserCoordinate | null>(null);
   const [isAuthModalVisible, setIsAuthModalVisible] = useState(false);
   const [isAccountModalVisible, setIsAccountModalVisible] = useState(false);
   const [pendingOpenReport, setPendingOpenReport] = useState(false);
@@ -295,11 +303,17 @@ export default function HomeScreen() {
   const [streamStatus, setStreamStatus] = useState<ReportStreamStatus>('idle');
   const [mapType, setMapType] = useState<NativeMapLayerType>('hybrid');
   const [webRecenterNonce, setWebRecenterNonce] = useState(0);
+  const [webRecenterTarget, setWebRecenterTarget] = useState<UserCoordinate | null>(null);
   const [sheetState, setSheetState] = useState<BottomSheetState>('half');
 
   const nativeMapRef = useRef<NativeMapHandle | null>(null);
   const isNativeMapReadyRef = useRef(false);
   const hasCenteredOnUserRef = useRef(false);
+  const lastMapCenterRef = useRef<UserCoordinate | null>(null);
+  const isPickingLocationRef = useRef(false);
+  const isRepickingFromModalRef = useRef(false);
+  const previousPickedCoordinateRef = useRef<UserCoordinate | null>(null);
+  isPickingLocationRef.current = isPickingLocation;
 
   const expandedHeight = useMemo(
     () => Math.max(Math.round(height * 0.82), 360),
@@ -511,19 +525,6 @@ export default function HomeScreen() {
     [authReporterName]
   );
 
-  const handleOpenModal = useCallback(() => {
-    const { isAuthenticated: loggedIn, nik: storedNik } = useAuthStore.getState();
-    if (!loggedIn || !storedNik || !/^\d{16}$/.test(storedNik)) {
-      setPendingOpenReport(true);
-      setAuthReasonMessage(
-        'Masuk atau daftar akun terlebih dahulu untuk mengirim laporan'
-      );
-      setIsAuthModalVisible(true);
-      return;
-    }
-    setIsModalVisible(true);
-  }, []);
-
   const handleCloseModal = useCallback(() => {
     setIsModalVisible(false);
   }, []);
@@ -543,15 +544,6 @@ export default function HomeScreen() {
     setPendingOpenReport(false);
     setAuthReasonMessage(null);
   }, []);
-
-  const handleAuthSuccess = useCallback(() => {
-    setIsAuthModalVisible(false);
-    setAuthReasonMessage(null);
-    if (pendingOpenReport) {
-      setPendingOpenReport(false);
-      setIsModalVisible(true);
-    }
-  }, [pendingOpenReport]);
 
   const handleCloseAccountModal = useCallback(() => {
     setIsAccountModalVisible(false);
@@ -650,6 +642,148 @@ export default function HomeScreen() {
     []
   );
 
+  const enterLocationPicker = useCallback(
+    (initialCoord: UserCoordinate, fromModal: boolean) => {
+      isRepickingFromModalRef.current = fromModal;
+      previousPickedCoordinateRef.current = fromModal ? pickedCoordinate : null;
+      setSelectedReport(null);
+      setPickedCoordinate(initialCoord);
+      setIsPickingLocation(true);
+
+      if (isWeb) {
+        if (fromModal || !lastMapCenterRef.current) {
+          setWebRecenterTarget(initialCoord);
+          setWebRecenterNonce((prev) => prev + 1);
+        }
+        return;
+      }
+
+      animateNativeMapTo(initialCoord.latitude, initialCoord.longitude, 350);
+    },
+    [animateNativeMapTo, pickedCoordinate, setSelectedReport]
+  );
+
+  const handleOpenModal = useCallback(() => {
+    const { isAuthenticated: loggedIn, nik: storedNik } = useAuthStore.getState();
+    if (!loggedIn || !storedNik || !/^\d{16}$/.test(storedNik)) {
+      setPendingOpenReport(true);
+      setAuthReasonMessage(
+        'Masuk atau daftar akun terlebih dahulu untuk mengirim laporan'
+      );
+      setIsAuthModalVisible(true);
+      return;
+    }
+    const startCoord = lastMapCenterRef.current ?? userCoordinate;
+    enterLocationPicker(startCoord, false);
+  }, [enterLocationPicker, userCoordinate]);
+
+  const handleAuthSuccess = useCallback(() => {
+    setIsAuthModalVisible(false);
+    setAuthReasonMessage(null);
+    if (pendingOpenReport) {
+      setPendingOpenReport(false);
+      const startCoord = lastMapCenterRef.current ?? userCoordinate;
+      enterLocationPicker(startCoord, false);
+    }
+  }, [enterLocationPicker, pendingOpenReport, userCoordinate]);
+
+  const handleChangeLocationFromModal = useCallback(() => {
+    setIsModalVisible(false);
+    const startCoord =
+      pickedCoordinate ?? lastMapCenterRef.current ?? userCoordinate;
+    enterLocationPicker(startCoord, true);
+  }, [enterLocationPicker, pickedCoordinate, userCoordinate]);
+
+  const handleCancelLocationPicker = useCallback(() => {
+    setIsPickingLocation(false);
+    if (isRepickingFromModalRef.current) {
+      isRepickingFromModalRef.current = false;
+      setPickedCoordinate(previousPickedCoordinateRef.current);
+      previousPickedCoordinateRef.current = null;
+      setIsModalVisible(true);
+      return;
+    }
+    setPickedCoordinate(null);
+  }, []);
+
+  const handleConfirmPickedLocation = useCallback(() => {
+    const confirmedCoord =
+      pickedCoordinate ?? lastMapCenterRef.current ?? userCoordinate;
+    setPickedCoordinate(confirmedCoord);
+    isRepickingFromModalRef.current = false;
+    previousPickedCoordinateRef.current = null;
+    setIsPickingLocation(false);
+    setIsModalVisible(true);
+  }, [pickedCoordinate, userCoordinate]);
+
+  const handlePickerResetToGps = useCallback(() => {
+    const gpsTarget: UserCoordinate = {
+      latitude: currentLat,
+      longitude: currentLon,
+    };
+    lastMapCenterRef.current = gpsTarget;
+    setPickedCoordinate(gpsTarget);
+    if (isWeb) {
+      setWebRecenterTarget(gpsTarget);
+      setWebRecenterNonce((prev) => prev + 1);
+      return;
+    }
+    animateNativeMapTo(gpsTarget.latitude, gpsTarget.longitude, 400);
+  }, [animateNativeMapTo, currentLat, currentLon]);
+
+  const handleNativeRegionChange = useCallback((region: NativeMapRegion) => {
+    if (
+      !isPickingLocationRef.current ||
+      !Number.isFinite(region.latitude) ||
+      !Number.isFinite(region.longitude)
+    ) {
+      return;
+    }
+    setPickedCoordinate((prev) => {
+      if (
+        prev &&
+        Math.abs(prev.latitude - region.latitude) < 0.000001 &&
+        Math.abs(prev.longitude - region.longitude) < 0.000001
+      ) {
+        return prev;
+      }
+      return {
+        latitude: region.latitude,
+        longitude: region.longitude,
+      };
+    });
+  }, []);
+
+  const handleNativeRegionChangeComplete = useCallback(
+    (region: NativeMapRegion) => {
+      if (
+        !Number.isFinite(region.latitude) ||
+        !Number.isFinite(region.longitude)
+      ) {
+        return;
+      }
+      const nextCenter: UserCoordinate = {
+        latitude: region.latitude,
+        longitude: region.longitude,
+      };
+      lastMapCenterRef.current = nextCenter;
+      if (isPickingLocationRef.current) {
+        setPickedCoordinate(nextCenter);
+      }
+    },
+    []
+  );
+
+  const handleWebCenterChange = useCallback((coord: UserCoordinate) => {
+    if (!Number.isFinite(coord.latitude) || !Number.isFinite(coord.longitude)) {
+      return;
+    }
+    lastMapCenterRef.current = coord;
+    if (isPickingLocationRef.current) {
+      setPickedCoordinate(coord);
+    }
+  }, []);
+
   const handleNativeMapReady = useCallback(() => {
     isNativeMapReadyRef.current = true;
     if (location && !hasCenteredOnUserRef.current) {
@@ -679,14 +813,18 @@ export default function HomeScreen() {
 
   const handleRecenterMap = useCallback(() => {
     if (isWeb) {
+      setWebRecenterTarget(userCoordinate);
       setWebRecenterNonce((prev) => prev + 1);
       return;
     }
     animateNativeMapTo(currentLat, currentLon, 450);
-  }, [animateNativeMapTo, currentLat, currentLon]);
+  }, [animateNativeMapTo, currentLat, currentLon, userCoordinate]);
 
   const handleSelectReport = useCallback(
     (item: ReportItem) => {
+      if (isPickingLocationRef.current) {
+        return;
+      }
       setSelectedReport(item);
       if (!isLandscape && sheetStateRef.current === 'expanded') {
         snapToSheetState('half');
@@ -821,6 +959,10 @@ export default function HomeScreen() {
       });
 
       const submittedAtIso = createdAt ?? new Date().toISOString();
+      const targetCoordinate = pickedCoordinate ?? {
+        latitude: currentLat,
+        longitude: currentLon,
+      };
 
       const newReport: ReportItem = {
         id: Date.now().toString(),
@@ -833,12 +975,13 @@ export default function HomeScreen() {
         reporterNik: nik,
         photoUri,
         coordinate: {
-          latitude: currentLat,
-          longitude: currentLon,
+          latitude: targetCoordinate.latitude,
+          longitude: targetCoordinate.longitude,
         },
       };
 
       addReport(newReport);
+      setPickedCoordinate(null);
 
       const currentlyOnline = useNetworkStore.getState().isOnline;
       if (currentlyOnline) {
@@ -857,6 +1000,7 @@ export default function HomeScreen() {
     },
     [
       saveCredentials,
+      pickedCoordinate,
       currentLat,
       currentLon,
       addReport,
@@ -866,13 +1010,21 @@ export default function HomeScreen() {
 
   const landscapeMapPaneStyle = useMemo<ViewStyle>(
     () => ({
-      width: Math.round(width * 0.5),
+      width: isPickingLocation ? '100%' : Math.round(width * 0.5),
       height: '100%',
     }),
-    [width]
+    [isPickingLocation, width]
   );
 
   const nativeMapPadding = useMemo(() => {
+    if (isPickingLocation) {
+      return {
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+      };
+    }
     const portraitBottomPad =
       sheetState === 'collapsed'
         ? collapsedHeight + 56
@@ -892,6 +1044,7 @@ export default function HomeScreen() {
     insets.left,
     insets.top,
     isLandscape,
+    isPickingLocation,
     sheetState,
   ]);
 
@@ -1052,11 +1205,36 @@ export default function HomeScreen() {
     [insets.right, insets.top, isLandscape]
   );
 
+  const pickerLayerButtonPositionStyle = useMemo<ViewStyle>(
+    () => ({
+      top: Math.max(insets.top + 10, 14),
+      right: Math.max(insets.right + 14, 16),
+    }),
+    [insets.right, insets.top]
+  );
+
+  const pickerCardWrapperStyle = useMemo<ViewStyle>(
+    () => ({
+      bottom: Math.max(insets.bottom + 14, 18),
+      paddingLeft: Math.max(insets.left + 14, 16),
+      paddingRight: Math.max(insets.right + 14, 16),
+    }),
+    [insets.bottom, insets.left, insets.right]
+  );
+
+  const activePickedCoordinate = pickedCoordinate ?? userCoordinate;
+
+  const formattedPickedCoordinate = useMemo(
+    () =>
+      `${activePickedCoordinate.latitude.toFixed(6)}, ${activePickedCoordinate.longitude.toFixed(6)}`,
+    [activePickedCoordinate.latitude, activePickedCoordinate.longitude]
+  );
+
   const anyModalVisible =
     isModalVisible || isAuthModalVisible || isAccountModalVisible;
 
   const renderAccountAvatarButton = () => {
-    if (anyModalVisible) {
+    if (anyModalVisible || isPickingLocation) {
       return null;
     }
 
@@ -1154,6 +1332,121 @@ export default function HomeScreen() {
     </>
   );
 
+  const renderLocationPickerOverlays = () => {
+    if (!isPickingLocation || anyModalVisible) {
+      return null;
+    }
+
+    return (
+      <>
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.pickerPinOverlay]}
+        >
+          <View style={styles.pickerPinAnchor}>
+            <View style={styles.pickerPinAssembly}>
+              <View style={styles.pickerPinHead}>
+                <View style={styles.pickerPinInnerDot} />
+              </View>
+              <View style={styles.pickerPinStem} />
+            </View>
+            <View style={styles.pickerPinTargetRing}>
+              <View style={styles.pickerPinShadowDot} />
+            </View>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={[
+            styles.mapControlPill,
+            styles.pickerLayerTogglePill,
+            pickerLayerButtonPositionStyle,
+          ]}
+          onPress={handleToggleMapType}
+          activeOpacity={0.85}
+          hitSlop={DEFAULT_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={
+            mapType === 'hybrid'
+              ? 'Mode peta Satelit aktif, ketuk untuk beralih ke Peta standar'
+              : 'Mode peta standar aktif, ketuk untuk beralih ke Satelit'
+          }
+          accessibilityState={mapLayerA11yState}
+        >
+          <View
+            style={[
+              styles.mapLayerIndicator,
+              mapType === 'hybrid'
+                ? styles.mapLayerIndicatorSatellite
+                : styles.mapLayerIndicatorStandard,
+            ]}
+          />
+          <Text style={styles.mapControlText}>
+            {mapType === 'hybrid' ? 'Satelit' : 'Peta'}
+          </Text>
+        </TouchableOpacity>
+
+        <View
+          pointerEvents="box-none"
+          style={[styles.pickerConfirmCardWrapper, pickerCardWrapperStyle]}
+        >
+          <View style={styles.pickerConfirmCard}>
+            <View style={styles.pickerCardHeader}>
+              <Text style={styles.pickerCardTitle}>Tentukan Titik Kejadian</Text>
+              <Text style={styles.pickerCardSubtitle}>
+                Geser peta hingga pin pas di lokasi kejadian
+              </Text>
+            </View>
+
+            <View style={styles.pickerCoordBox}>
+              <View style={styles.pickerCoordTextGroup}>
+                <Text style={styles.pickerCoordLabel}>Koordinat Terpilih</Text>
+                <Text style={styles.pickerCoordValue}>
+                  {formattedPickedCoordinate}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                style={styles.pickerMyLocationBtn}
+                onPress={handlePickerResetToGps}
+                activeOpacity={0.82}
+                hitSlop={DEFAULT_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Pusatkan pin ke lokasi GPS saya saat ini"
+              >
+                <Text style={styles.pickerMyLocationText}>Lokasi Saya</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.pickerActionRow}>
+              <TouchableOpacity
+                style={styles.pickerCancelBtn}
+                onPress={handleCancelLocationPicker}
+                activeOpacity={0.82}
+                hitSlop={DEFAULT_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Batalkan pemilihan titik lokasi"
+              >
+                <Text style={styles.pickerCancelText}>Batal</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.pickerConfirmBtn}
+                onPress={handleConfirmPickedLocation}
+                activeOpacity={0.85}
+                hitSlop={DEFAULT_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Gunakan lokasi ini untuk laporan baru"
+              >
+                <Text style={styles.pickerConfirmText}>Gunakan Lokasi Ini</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </>
+    );
+  };
+
   const renderMapSurface = () => {
     const NativeMapView = nativeMapsModule?.default;
 
@@ -1161,13 +1454,16 @@ export default function HomeScreen() {
       return (
         <WebMapView
           reports={filteredReports}
-          selectedReport={selectedReport}
+          selectedReport={isPickingLocation ? null : selectedReport}
           userLocation={userCoordinate}
           onSelectReport={handleSelectReport}
           onClearSelection={handleCloseDetail}
+          onCenterChange={handleWebCenterChange}
+          isPickingLocation={isPickingLocation}
           showOverlayPanel={false}
           mapType={mapType}
           recenterNonce={webRecenterNonce}
+          recenterCoordinate={webRecenterTarget}
         />
       );
     }
@@ -1189,6 +1485,8 @@ export default function HomeScreen() {
           showsScale={true}
           onMapReady={handleNativeMapReady}
           onPress={handleCloseDetail}
+          onRegionChange={handleNativeRegionChange}
+          onRegionChangeComplete={handleNativeRegionChangeComplete}
         >
           {filteredReports.map((report) => (
             <CustomMarker
@@ -1260,67 +1558,71 @@ export default function HomeScreen() {
 
           {renderAccountAvatarButton()}
 
-          {!anyModalVisible && (
+          {!anyModalVisible && !isPickingLocation && (
             <View style={[styles.mapControlsBar, landscapeControlsPositionStyle]}>
               {renderMapControlsButtons()}
             </View>
           )}
+
+          {renderLocationPickerOverlays()}
         </View>
 
-        <View style={styles.sheetOuterLandscape}>
-          <View style={styles.sheetInnerLandscape}>
-            <View
-              style={[
-                styles.sheetHeaderArea,
-                sheetHorizontalPaddingStyle,
-                sheetHeaderTopPaddingStyle,
-              ]}
-            >
-              <View style={styles.sheetHeaderRow}>
-                <View style={styles.sheetTitleInlineGroup}>
-                  <Text style={styles.sheetTitle} numberOfLines={1}>
-                    Laporan Warga
-                  </Text>
-                  <View style={styles.reportCountPill}>
-                    <Text style={styles.reportCountText}>
-                      {filteredReports.length} Laporan
+        {!isPickingLocation && (
+          <View style={styles.sheetOuterLandscape}>
+            <View style={styles.sheetInnerLandscape}>
+              <View
+                style={[
+                  styles.sheetHeaderArea,
+                  sheetHorizontalPaddingStyle,
+                  sheetHeaderTopPaddingStyle,
+                ]}
+              >
+                <View style={styles.sheetHeaderRow}>
+                  <View style={styles.sheetTitleInlineGroup}>
+                    <Text style={styles.sheetTitle} numberOfLines={1}>
+                      Laporan Warga
                     </Text>
+                    <View style={styles.reportCountPill}>
+                      <Text style={styles.reportCountText}>
+                        {filteredReports.length} Laporan
+                      </Text>
+                    </View>
                   </View>
+
+                  {renderCreateReportButton()}
                 </View>
-
-                {renderCreateReportButton()}
               </View>
-            </View>
 
-            <View style={[styles.sheetSearchSection, sheetHorizontalPaddingStyle]}>
-              <SearchFilterBar
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                selectedCategory={selectedCategory}
-                onSelectCategory={setSelectedCategory}
+              <View style={[styles.sheetSearchSection, sheetHorizontalPaddingStyle]}>
+                <SearchFilterBar
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  selectedCategory={selectedCategory}
+                  onSelectCategory={setSelectedCategory}
+                />
+                <StatusBanner permissionError={errorMsg} dataError={searchError} />
+              </View>
+
+              <FlatList
+                data={isSearching ? [] : filteredReports}
+                keyExtractor={keyExtractor}
+                renderItem={renderReportCard}
+                ListHeaderComponent={renderListHeader}
+                ListEmptyComponent={renderListEmpty}
+                contentContainerStyle={listContentContainerStyle}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                removeClippedSubviews={Platform.OS === 'android'}
+                initialNumToRender={8}
+                maxToRenderPerBatch={8}
+                windowSize={7}
               />
-              <StatusBanner permissionError={errorMsg} dataError={searchError} />
             </View>
-
-            <FlatList
-              data={isSearching ? [] : filteredReports}
-              keyExtractor={keyExtractor}
-              renderItem={renderReportCard}
-              ListHeaderComponent={renderListHeader}
-              ListEmptyComponent={renderListEmpty}
-              contentContainerStyle={listContentContainerStyle}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              removeClippedSubviews={Platform.OS === 'android'}
-              initialNumToRender={8}
-              maxToRenderPerBatch={8}
-              windowSize={7}
-            />
           </View>
-        </View>
+        )}
 
         <ReportDetailCard
-          report={selectedReport}
+          report={isPickingLocation ? null : selectedReport}
           userLocation={userCoordinate}
           onClose={handleCloseDetail}
         />
@@ -1330,6 +1632,8 @@ export default function HomeScreen() {
           onClose={handleCloseModal}
           registeredNik={authNik}
           reporterName={authReporterName}
+          selectedCoordinate={activePickedCoordinate}
+          onChangeLocation={handleChangeLocationFromModal}
           onSubmit={handleAddReport}
         />
 
@@ -1374,7 +1678,7 @@ export default function HomeScreen() {
 
       {renderAccountAvatarButton()}
 
-      {!anyModalVisible && (
+      {!anyModalVisible && !isPickingLocation && (
         <Animated.View
           pointerEvents={sheetState === 'expanded' ? 'none' : 'box-none'}
           style={[
@@ -1387,96 +1691,100 @@ export default function HomeScreen() {
         </Animated.View>
       )}
 
-      <Animated.View
-        style={[
-          styles.portraitSheetOuter,
-          portraitSheetSizeStyle,
-          sheetAnimatedStyle,
-        ]}
-      >
-        <View style={styles.portraitSheetInner}>
-          <View
-            {...sheetPanResponder.panHandlers}
-            style={[
-              styles.sheetHeaderArea,
-              sheetHorizontalPaddingStyle,
-              sheetHeaderTopPaddingStyle,
-            ]}
-          >
-            <Pressable
-              onPress={handleCycleSheetState}
-              hitSlop={DEFAULT_HIT_SLOP}
-              style={styles.sheetHandleHitArea}
-              accessibilityRole="button"
-              accessibilityLabel={sheetHeaderA11yLabel}
-            >
-              <View style={styles.sheetHandlePill} />
-            </Pressable>
+      {renderLocationPickerOverlays()}
 
-            <View style={styles.sheetHeaderRow}>
+      {!isPickingLocation && (
+        <Animated.View
+          style={[
+            styles.portraitSheetOuter,
+            portraitSheetSizeStyle,
+            sheetAnimatedStyle,
+          ]}
+        >
+          <View style={styles.portraitSheetInner}>
+            <View
+              {...sheetPanResponder.panHandlers}
+              style={[
+                styles.sheetHeaderArea,
+                sheetHorizontalPaddingStyle,
+                sheetHeaderTopPaddingStyle,
+              ]}
+            >
               <Pressable
                 onPress={handleCycleSheetState}
-                style={styles.sheetTitlePressable}
                 hitSlop={DEFAULT_HIT_SLOP}
+                style={styles.sheetHandleHitArea}
                 accessibilityRole="button"
                 accessibilityLabel={sheetHeaderA11yLabel}
               >
-                <View style={styles.sheetTitleInlineGroup}>
-                  <Text style={styles.sheetTitle} numberOfLines={1}>
-                    Laporan Warga
-                  </Text>
-                  <View style={styles.reportCountPill}>
-                    <Text style={styles.reportCountText}>
-                      {filteredReports.length} Laporan
-                    </Text>
-                  </View>
-                </View>
-
-                {isDataBusy && !isSearching && sheetState !== 'collapsed' && (
-                  <Text style={styles.sheetSyncSubtitle}>Memperbarui data...</Text>
-                )}
+                <View style={styles.sheetHandlePill} />
               </Pressable>
 
-              {renderCreateReportButton()}
-            </View>
-          </View>
+              <View style={styles.sheetHeaderRow}>
+                <Pressable
+                  onPress={handleCycleSheetState}
+                  style={styles.sheetTitlePressable}
+                  hitSlop={DEFAULT_HIT_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel={sheetHeaderA11yLabel}
+                >
+                  <View style={styles.sheetTitleInlineGroup}>
+                    <Text style={styles.sheetTitle} numberOfLines={1}>
+                      Laporan Warga
+                    </Text>
+                    <View style={styles.reportCountPill}>
+                      <Text style={styles.reportCountText}>
+                        {filteredReports.length} Laporan
+                      </Text>
+                    </View>
+                  </View>
 
-          <Animated.View
-            pointerEvents={sheetState === 'collapsed' ? 'none' : 'auto'}
-            style={[styles.sheetBodyContainer, sheetBodyAnimatedStyle]}
-          >
-            <View style={[styles.sheetSearchSection, sheetHorizontalPaddingStyle]}>
-              <SearchFilterBar
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                selectedCategory={selectedCategory}
-                onSelectCategory={setSelectedCategory}
-                onSearchFocus={handleSearchFocus}
+                  {isDataBusy && !isSearching && sheetState !== 'collapsed' && (
+                    <Text style={styles.sheetSyncSubtitle}>Memperbarui data...</Text>
+                  )}
+                </Pressable>
+
+                {renderCreateReportButton()}
+              </View>
+            </View>
+
+            <Animated.View
+              pointerEvents={sheetState === 'collapsed' ? 'none' : 'auto'}
+              style={[styles.sheetBodyContainer, sheetBodyAnimatedStyle]}
+            >
+              <View style={[styles.sheetSearchSection, sheetHorizontalPaddingStyle]}>
+                <SearchFilterBar
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  selectedCategory={selectedCategory}
+                  onSelectCategory={setSelectedCategory}
+                  onSearchFocus={handleSearchFocus}
+                />
+                <StatusBanner permissionError={errorMsg} dataError={searchError} />
+              </View>
+
+              <FlatList
+                data={isSearching ? [] : filteredReports}
+                keyExtractor={keyExtractor}
+                renderItem={renderReportCard}
+                ListHeaderComponent={renderListHeader}
+                ListEmptyComponent={renderListEmpty}
+                contentContainerStyle={listContentContainerStyle}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                scrollEnabled={sheetState !== 'collapsed'}
+                removeClippedSubviews={Platform.OS === 'android'}
+                initialNumToRender={8}
+                maxToRenderPerBatch={8}
+                windowSize={7}
               />
-              <StatusBanner permissionError={errorMsg} dataError={searchError} />
-            </View>
-
-            <FlatList
-              data={isSearching ? [] : filteredReports}
-              keyExtractor={keyExtractor}
-              renderItem={renderReportCard}
-              ListHeaderComponent={renderListHeader}
-              ListEmptyComponent={renderListEmpty}
-              contentContainerStyle={listContentContainerStyle}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              scrollEnabled={sheetState !== 'collapsed'}
-              removeClippedSubviews={Platform.OS === 'android'}
-              initialNumToRender={8}
-              maxToRenderPerBatch={8}
-              windowSize={7}
-            />
-          </Animated.View>
-        </View>
-      </Animated.View>
+            </Animated.View>
+          </View>
+        </Animated.View>
+      )}
 
       <ReportDetailCard
-        report={selectedReport}
+        report={isPickingLocation ? null : selectedReport}
         userLocation={userCoordinate}
         onClose={handleCloseDetail}
       />
@@ -1486,6 +1794,8 @@ export default function HomeScreen() {
         onClose={handleCloseModal}
         registeredNik={authNik}
         reporterName={authReporterName}
+        selectedCoordinate={activePickedCoordinate}
+        onChangeLocation={handleChangeLocationFromModal}
         onSubmit={handleAddReport}
       />
 
@@ -1792,35 +2102,235 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   severityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
   },
+  severityPillDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
   severityPillHigh: {
-    backgroundColor: '#FDF2F2',
-    borderColor: '#F4D0D0',
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FCA5A5',
+  },
+  severityDotHigh: {
+    backgroundColor: '#DC2626',
   },
   severityPillMedium: {
-    backgroundColor: '#FEF8EE',
-    borderColor: '#F4DFC1',
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FCD34D',
+  },
+  severityDotMedium: {
+    backgroundColor: '#D97706',
   },
   severityPillLow: {
-    backgroundColor: '#EFF6F3',
-    borderColor: '#CFE2DA',
+    backgroundColor: '#E6F2EE',
+    borderColor: '#A7C9BE',
+  },
+  severityDotLow: {
+    backgroundColor: '#2F6F5E',
   },
   severityPillText: {
     fontSize: 11,
     fontWeight: '700',
   },
   severityTextHigh: {
-    color: '#C94A4A',
+    color: '#B91C1C',
   },
   severityTextMedium: {
-    color: '#C9822B',
+    color: '#B45309',
   },
   severityTextLow: {
-    color: '#3B7A66',
+    color: '#235347',
+  },
+  pickerPinOverlay: {
+    zIndex: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerPinAnchor: {
+    width: 38,
+    height: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerPinAssembly: {
+    position: 'absolute',
+    bottom: 5,
+    alignItems: 'center',
+  },
+  pickerPinHead: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#E07A52',
+    borderWidth: 3.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.36,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  pickerPinInnerDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#FFFFFF',
+  },
+  pickerPinStem: {
+    width: 4,
+    height: 14,
+    marginTop: -2,
+    borderBottomLeftRadius: 4,
+    borderBottomRightRadius: 4,
+    backgroundColor: '#C55D36',
+    borderWidth: 0.75,
+    borderColor: '#FFFFFF',
+  },
+  pickerPinTargetRing: {
+    width: 24,
+    height: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: 'rgba(224, 122, 82, 0.7)',
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerPinShadowDot: {
+    width: 10,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+  },
+  pickerLayerTogglePill: {
+    position: 'absolute',
+    zIndex: 21,
+  },
+  pickerConfirmCardWrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: 22,
+    alignItems: 'center',
+  },
+  pickerConfirmCard: {
+    width: '100%',
+    maxWidth: 520,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
+    padding: 18,
+    gap: 14,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 12,
+  },
+  pickerCardHeader: {
+    gap: 3,
+  },
+  pickerCardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1E2925',
+    letterSpacing: -0.2,
+  },
+  pickerCardSubtitle: {
+    fontSize: 12.5,
+    color: '#64746F',
+  },
+  pickerCoordBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#F6F8F7',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  pickerCoordTextGroup: {
+    flex: 1,
+    minWidth: 0,
+  },
+  pickerCoordLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64746F',
+  },
+  pickerCoordValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E2925',
+    marginTop: 2,
+  },
+  pickerMyLocationBtn: {
+    backgroundColor: '#EFF4F2',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    flexShrink: 0,
+  },
+  pickerMyLocationText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#235347',
+  },
+  pickerActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  pickerCancelBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#F6F8F7',
+    borderWidth: 1,
+    borderColor: '#DCE5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerCancelText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1E2925',
+  },
+  pickerConfirmBtn: {
+    flex: 1.5,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#2F6F5E',
+    borderWidth: 1,
+    borderColor: '#235347',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#235347',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  pickerConfirmText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   categoryPill: {
     backgroundColor: '#EFF4F2',

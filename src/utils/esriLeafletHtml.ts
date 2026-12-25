@@ -306,6 +306,18 @@ export const buildEsriSatelliteLeafletHtml = (
           );
         });
 
+        map.on('moveend', function () {
+          var center = map.getCenter();
+          window.parent.postMessage(
+            {
+              type: 'MAP_CENTER_CHANGED',
+              latitude: center.lat,
+              longitude: center.lng
+            },
+            '*'
+          );
+        });
+
         window.parent.postMessage({ type: 'MAP_READY' }, '*');
       }
 
